@@ -31,13 +31,15 @@ jobs:
         with:
           gradle-version: '8.9'
       - name: Build debug APK
-        run: gradle --no-daemon --no-configuration-cache -Pandroid.useAndroidX=true :android:ShareLink.Android:assembleDebug
+        run: gradle --no-daemon --no-configuration-cache -Dandroid.useAndroidX=true -Pandroid.useAndroidX=true :android:ShareLink.Android:assembleDebug
       - name: Boot emulator, click through app, capture screen and video
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
           arch: x86_64
           profile: pixel_6
+          disable-linux-hw-accel: false
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: |
             mkdir -p artifacts/android
             APK="$(find android/ShareLink.Android/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -print -quit)"
