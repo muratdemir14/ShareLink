@@ -125,7 +125,18 @@ class LanTransferEngine(
                 connection.doOutput = true
                 file.inputStream().buffered().use { input -> connection.outputStream.use { output ->
                     val buffer = ByteArray(128 * 1024)
-                    while (true) { val n = input.read(buffer); if (n < 0) break; output.write(buffer,0,n) }
+                    var sent = 0L
+                    val startedAt = System.nanoTime()
+                    while (true) {
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        output.write(buffer,0,n)
+                        sent += n
+                        val elapsedSeconds = ((System.nanoTime() - startedAt) / 1_000_000_000.0).coerceAtLeast(0.001)
+                        val percent = if (file.length() == 0L) 100 else (sent * 100 / file.length()).toInt()
+                        val mibPerSecond = sent / 1024.0 / 1024.0 / elapsedSeconds
+                        onState("Sending · $percent% · %.2f MiB/s".format(java.util.Locale.US, mibPerSecond))
+                    }
                 } }
                 val result = connection.responseCode
                 connection.disconnect()
