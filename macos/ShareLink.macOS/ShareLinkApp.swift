@@ -82,7 +82,7 @@ struct ShareLinkRootView: View {
                         ForEach(Array(activity.enumerated()), id: \.offset) { _, entry in
                             info(entry, "Transfer activity", "checkmark.circle")
                         }
-                        if engine.offers.isEmpty && engine.completedFiles.isEmpty {
+                        if engine.offers.isEmpty && activity.isEmpty {
                             info("No transfers yet", "Incoming requests and received files appear here.", "arrow.left.arrow.right")
                         }
                     default:
@@ -106,8 +106,8 @@ struct ShareLinkRootView: View {
             case .failure(let error): transferStatus = error.localizedDescription
             }
         }
-        .onChange(of: engine.completedFiles.count) { oldCount, newCount in
-            guard newCount > oldCount, let file = engine.completedFiles.last else { return }
+        .onChange(of: engine.completedFiles.count) { newCount in
+            guard newCount > 0, let file = engine.completedFiles.last else { return }
             recordActivity("Received · \(file.lastPathComponent)")
         }
         .background(Color(red: 0.96, green: 0.97, blue: 0.99))
