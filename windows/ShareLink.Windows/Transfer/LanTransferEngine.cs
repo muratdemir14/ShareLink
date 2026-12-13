@@ -4,7 +4,8 @@ using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Json;\nusing System.Net.Http.Json;
+using System.Text.Json;
+using System.Net.Http.Json;
 
 namespace ShareLink.Windows.Transfer;
 
