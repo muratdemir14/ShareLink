@@ -22,6 +22,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -86,7 +87,11 @@ class MainActivity : ComponentActivity() {
             } },
             onError = { message -> runOnUiThread { status = message } }
         )
-        setContent {
+        setContent { ShareLinkScreen() }
+    }
+
+    @Composable
+    private fun ShareLinkScreen() {
             var tab by remember { mutableStateOf("Home") }
                 Column(Modifier.fillMaxSize().background(Surface).padding(18.dp)) {
                     BasicText("ShareLink", style = TextStyle(fontSize = 25.sp, color = Blue, fontWeight = FontWeight.Bold))
@@ -131,7 +136,6 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
-        }
     }
 
 
