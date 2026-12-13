@@ -82,8 +82,9 @@ public sealed class LanTransferEngine : IAsyncDisposable
         }
         if (state != "accepted") return false;
 
-        await using var file = File.OpenRead(filePath);
-        using var content = new StreamContent(file, 128 * 1024);
+        using var file = File.OpenRead(filePath);
+        using var content = new StreamContent(new ProgressReadStream(file,
+            sent => progress?.Report((sent, info.Length))), 128 * 1024);
         content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/octet-stream");
         content.Headers.ContentLength = info.Length;
         using var upload = await client.PutAsync(new Uri(baseUri, $"/v1/offers/{Uri.EscapeDataString(offerId)}/content"), content, cancellationToken);
@@ -262,6 +263,45 @@ public sealed class LanTransferEngine : IAsyncDisposable
     {
         await Task.Delay(TimeSpan.FromSeconds(120));
         if (_offers.TryGetValue(id,out var p) && p.State=="pending") _offers.TryRemove(id,out _);
+    }
+
+    private sealed class ProgressReadStream(Stream inner, Action<long> report) : Stream
+    {
+        private long _read;
+        public override bool CanRead => inner.CanRead;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => inner.Length;
+        public override long Position { get => _read; set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            var n = inner.Read(buffer, offset, count);
+            if (n > 0) { _read += n; report(_read); }
+            return n;
+        }
+        public override int Read(Span<byte> buffer)
+        {
+            var n = inner.Read(buffer);
+            if (n > 0) { _read += n; report(_read); }
+            return n;
+        }
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            var n = await inner.ReadAsync(buffer, cancellationToken);
+            if (n > 0) { _read += n; report(_read); }
+            return n;
+        }
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+            ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) inner.Dispose();
+            base.Dispose(disposing);
+        }
     }
 
     public ValueTask DisposeAsync()
