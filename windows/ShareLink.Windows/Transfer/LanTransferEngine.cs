@@ -4,7 +4,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Json;
+using System.Text.Json;\nusing System.Net.Http.Json;
 
 namespace ShareLink.Windows.Transfer;
 
@@ -39,6 +39,56 @@ public sealed class LanTransferEngine : IAsyncDisposable
         _incomingDirectory = incomingDirectory ?? Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ShareLink", "Incoming");
         Directory.CreateDirectory(_incomingDirectory);
+    }
+
+
+    public async Task<bool> SendAsync(NearbyDevice device, string filePath,
+        IProgress<(long Sent, long Total)>? progress = null, CancellationToken cancellationToken = default)
+    {
+        var info = new FileInfo(filePath);
+        if (!info.Exists) throw new FileNotFoundException("File not found.", filePath);
+        string digest;
+        await using (var input = File.OpenRead(filePath))
+        using (var sha = SHA256.Create())
+            digest = Convert.ToHexString(await sha.ComputeHashAsync(input, cancellationToken)).ToLowerInvariant();
+
+        var baseUri = new UriBuilder(Uri.UriSchemeHttp, device.Address.ToString(), device.Port).Uri;
+        using var client = new HttpClient { Timeout = TimeSpan.FromMinutes(3) };
+        var offer = new {
+            senderName = Environment.MachineName,
+            fileName = Path.GetFileName(filePath),
+            size = info.Length,
+            sha256 = digest,
+            mimeType = "application/octet-stream"
+        };
+        using var offerResponse = await client.PostAsJsonAsync(new Uri(baseUri, "/v1/offers"), offer, cancellationToken);
+        if (offerResponse.StatusCode != HttpStatusCode.Accepted)
+            throw new IOException($"Receiver did not accept the offer request ({(int)offerResponse.StatusCode}).");
+        using var offerJson = await JsonDocument.ParseAsync(await offerResponse.Content.ReadAsStreamAsync(cancellationToken), cancellationToken: cancellationToken);
+        var offerId = offerJson.RootElement.GetProperty("offerId").GetString()
+            ?? throw new InvalidDataException("Receiver returned no offer ID.");
+
+        string state = "pending";
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(120);
+        while (state == "pending" && DateTimeOffset.UtcNow < deadline)
+        {
+            await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken);
+            using var stateResponse = await client.GetAsync(new Uri(baseUri, $"/v1/offers/{Uri.EscapeDataString(offerId)}"), cancellationToken);
+            stateResponse.EnsureSuccessStatusCode();
+            using var stateJson = await JsonDocument.ParseAsync(await stateResponse.Content.ReadAsStreamAsync(cancellationToken), cancellationToken: cancellationToken);
+            state = stateJson.RootElement.GetProperty("state").GetString() ?? "expired";
+        }
+        if (state != "accepted") return false;
+
+        await using var file = File.OpenRead(filePath);
+        using var content = new StreamContent(file, 128 * 1024);
+        content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/octet-stream");
+        content.Headers.ContentLength = info.Length;
+        using var upload = await client.PutAsync(new Uri(baseUri, $"/v1/offers/{Uri.EscapeDataString(offerId)}/content"), content, cancellationToken);
+        if (upload.StatusCode != HttpStatusCode.Created)
+            throw new IOException($"Receiver could not finalize the file ({(int)upload.StatusCode}).");
+        progress?.Report((info.Length, info.Length));
+        return true;
     }
 
     public void StartVisibility()
