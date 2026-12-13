@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   android:
-    name: Android debug build
+    name: Build Android APK
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -23,22 +23,39 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-      - name: Build Android app
+      - name: Build Android APK
         run: gradle --no-daemon --no-configuration-cache -Pandroid.useAndroidX=true :android:ShareLink.Android:assembleDebug
+      - name: Upload Android APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ShareLink-Android-1.0.0
+          path: android/ShareLink.Android/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 30
 
   windows:
-    name: Windows app build
+    name: Build Windows installer-ready app
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "8.0.x"
-      - name: Build Windows app
-        run: dotnet build windows/ShareLink.Windows/ShareLink.Windows.csproj --configuration Release
+      - name: Publish self-contained Windows app
+        run: dotnet publish windows/ShareLink.Windows/ShareLink.Windows.csproj --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true --output artifacts/windows
+      - name: Package Windows app
+        shell: pwsh
+        run: Compress-Archive -Path artifacts/windows/* -DestinationPath ShareLink-Windows-1.0.0-win-x64.zip -Force
+      - name: Upload Windows package
+        uses: actions/upload-artifact@v4
+        with:
+          name: ShareLink-Windows-1.0.0-win-x64
+          path: ShareLink-Windows-1.0.0-win-x64.zip
+          if-no-files-found: error
+          retention-days: 30
 
-  apple-source-check:
-    name: Validate Apple source files
+  apple-source:
+    name: Validate and package Apple source
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -48,3 +65,18 @@ jobs:
           test -s macos/ShareLink.macOS/ShareLinkApp.swift
           swiftc -frontend -parse ios/ShareLink.iOS/ShareLinkApp.swift
           swiftc -frontend -parse macos/ShareLink.macOS/ShareLinkApp.swift
+      - name: Package Apple source files
+        run: |
+          mkdir -p artifacts/apple/ios artifacts/apple/macos
+          cp ios/ShareLink.iOS/ShareLinkApp.swift artifacts/apple/ios/
+          cp macos/ShareLink.macOS/ShareLinkApp.swift artifacts/apple/macos/
+          cp LICENSE artifacts/apple/ 2>/dev/null || true
+          cd artifacts/apple
+          zip -r ../../ShareLink-Apple-Source-1.0.0.zip .
+      - name: Upload Apple source bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: ShareLink-Apple-Source-1.0.0
+          path: ShareLink-Apple-Source-1.0.0.zip
+          if-no-files-found: error
+          retention-days: 30
