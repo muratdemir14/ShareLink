@@ -38,7 +38,9 @@ jobs:
           profile: pixel_6
           script: |
             mkdir -p artifacts/android
-            adb install android/ShareLink.Android/build/outputs/apk/debug/ShareLink.Android-debug.apk
+            APK="$(find android/ShareLink.Android/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -print -quit)"
+test -n "$APK"
+adb install "$APK"
             adb shell am force-stop app.sharelink.android || true
             adb shell monkey -p app.sharelink.android 1
             sleep 8
@@ -165,7 +167,7 @@ jobs:
           sleep 2
           screencapture -x artifacts/macos-evidence/04-settings.png
           (sleep 2; cliclick c:170,150; sleep 2; cliclick c:280,150; sleep 2; cliclick c:390,150) &
-          screencapture -v 15 artifacts/macos-evidence/ShareLink-macOS-UI.mov || true
+          screencapture -v -V 15 artifacts/macos-evidence/ShareLink-macOS-UI.mov || true
           pgrep -f 'ShareLink.app/Contents/MacOS/ShareLink' >/dev/null
           pkill -f 'ShareLink.app/Contents/MacOS/ShareLink' || true
       - uses: actions/upload-artifact@v4
@@ -188,7 +190,7 @@ jobs:
           brew tap facebook/fb
           brew install idb-companion
           python3 -m pip install --user fb-idb
-          echo "$HOME/Library/Python/3.*/bin" >> "$GITHUB_PATH"
+          echo "$(python3 -m site --user-base)/bin" >> "$GITHUB_PATH"
       - name: Build iOS Simulator app
         working-directory: ios/ShareLink.iOS
         run: |
