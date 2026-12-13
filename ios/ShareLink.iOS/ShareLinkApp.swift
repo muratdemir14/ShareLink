@@ -2,14 +2,18 @@ import SwiftUI
 
 @main
 struct ShareLinkApp: App {
-    var body: some Scene {
-        WindowGroup { ShareLinkRootView() }
-    }
+    var body: some Scene { WindowGroup { ShareLinkRootView() } }
 }
 
+import SwiftUI
+import UniformTypeIdentifiers
+
 struct ShareLinkRootView: View {
+    @StateObject private var engine = LanTransferEngine()
     @State private var selected = 0
+    @State private var showPicker = false
     private let blue = Color(red: 0.10, green: 0.45, blue: 0.91)
+    private let tabs = ["Home", "Devices", "Activity", "Settings"]
 
     var body: some View {
         VStack(spacing: 0) {
@@ -17,53 +21,83 @@ struct ShareLinkRootView: View {
                 ShareLinkMark().frame(width: 38, height: 38)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("ShareLink").font(.system(size: 21, weight: .bold))
-                    Text("Local file sharing").font(.caption).foregroundStyle(.secondary)
+                    Text("Local Wi-Fi file sharing").font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
                 Text("1.0.0").font(.caption).foregroundStyle(.secondary)
             }.padding(20).background(.white)
             HStack(spacing: 8) {
-                ForEach(["Home", "Devices", "Activity", "Settings"].indices, id: \.self) { index in
-                    Button(["Home", "Devices", "Activity", "Settings"][index]) { selected = index }
+                ForEach(tabs.indices, id: \.self) { index in
+                    Button(tabs[index]) { selected = index }
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(selected == index ? .white : Color.gray)
                         .frame(maxWidth: .infinity).padding(.vertical, 12)
                         .background(selected == index ? blue : Color.white, in: RoundedRectangle(cornerRadius: 12))
                 }
             }.padding()
-            VStack(alignment: .leading, spacing: 16) {
-                Text(["Share without limits.", "Nearby devices", "Transfers", "Settings"][selected])
-                    .font(.system(size: 29, weight: .bold))
-                Text("Direct file sharing on your local Wi-Fi network.")
-                    .foregroundStyle(.secondary)
-                if selected == 0 {
-                    feature("Send files", "Choose any file available to this app.", "arrow.up.right")
-                    feature("Receive files", "Approve every incoming transfer.", "arrow.down.left")
-                    feature("Private by design", "No account and no cloud upload.", "lock.shield")
-                } else if selected == 1 {
-                    feature("Device visibility", "Your device appears only while you enable visibility.", "dot.radiowaves.left.and.right")
-                    feature("No devices yet", "Nearby discovery will be listed here.", "laptopcomputer.and.iphone")
-                } else if selected == 2 {
-                    feature("No transfers yet", "Your recent transfers will appear here.", "arrow.left.arrow.right")
-                } else {
-                    feature("ShareLink 1.0.0", "Open source · MIT License", "info.circle")
-                }
-                Spacer()
-            }.padding(22).frame(maxWidth: .infinity, alignment: .leading)
-            Spacer(minLength: 0)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    switch selected {
+                    case 0:
+                        Text("Share files, directly.").font(.system(size: 29, weight: .bold))
+                        Text("Devices are discoverable only while visibility is enabled.")
+                            .foregroundStyle(.secondary)
+                        actionCard("Device visibility", engine.visible ? "Your device is visible on this Wi-Fi network." : "Your device is hidden.", engine.visible ? "eye.slash" : "eye") {
+                            if engine.visible { engine.stopVisibility() } else { engine.startVisibility() }
+                        }
+                        actionCard("Nearby devices", "\(engine.devices.count) device(s) found", "dot.radiowaves.left.and.right") { selected = 1 }
+                        if let error = engine.lastError { Text(error).foregroundStyle(.red).font(.caption) }
+                    case 1:
+                        Text("Nearby devices").font(.system(size: 27, weight: .bold))
+                        Text(engine.visible ? "Only currently visible devices are listed." : "Enable visibility to discover nearby ShareLink devices.")
+                            .foregroundStyle(.secondary)
+                        ForEach(engine.devices) { device in
+                            info(device.name, "\(device.kind) · \(device.host)", "laptopcomputer.and.iphone")
+                        }
+                        if engine.devices.isEmpty { info("No devices found", "Open ShareLink on another device and enable visibility.", "wifi.slash") }
+                        Button(engine.visible ? "Hide this device" : "Enable visibility") {
+                            if engine.visible { engine.stopVisibility() } else { engine.startVisibility() }
+                        }.buttonStyle(.borderedProminent).tint(blue)
+                    case 2:
+                        Text("Incoming transfers").font(.system(size: 27, weight: .bold))
+                        ForEach(engine.offers) { offer in
+                            VStack(alignment: .leading, spacing: 8) {
+                                info(offer.fileName, "\(offer.senderName) · \(offer.size) bytes", "doc.arrow.down")
+                                HStack {
+                                    Button("Reject") { engine.decideOffer(offer.id, accept: false) }.buttonStyle(.bordered)
+                                    Button("Accept") { engine.decideOffer(offer.id, accept: true) }.buttonStyle(.borderedProminent).tint(blue)
+                                }
+                            }.padding(12).background(.white, in: RoundedRectangle(cornerRadius: 14))
+                        }
+                        ForEach(engine.completedFiles, id: \.absoluteString) { file in
+                            info(file.lastPathComponent, "Received successfully", "checkmark.circle")
+                        }
+                        if engine.offers.isEmpty && engine.completedFiles.isEmpty {
+                            info("No transfers yet", "Incoming requests and received files appear here.", "arrow.left.arrow.right")
+                        }
+                    default:
+                        Text("Settings").font(.system(size: 27, weight: .bold))
+                        info("ShareLink 1.0.0", "Open source · MIT License", "info.circle")
+                        info("Visibility", "Manual. Your device is hidden until you turn visibility on.", "eye")
+                    }
+                }.padding(22).frame(maxWidth: .infinity, alignment: .leading)
+            }
         }.background(Color(red: 0.96, green: 0.97, blue: 0.99))
     }
 
-    private func feature(_ title: String, _ detail: String, _ symbol: String) -> some View {
+    private func actionCard(_ title: String, _ detail: String, _ symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { info(title, detail, symbol) }.buttonStyle(.plain)
+    }
+    private func info(_ title: String, _ detail: String, _ symbol: String) -> some View {
         HStack(spacing: 14) {
-            Image(systemName: symbol).font(.system(size: 22, weight: .medium)).foregroundStyle(blue)
+            Image(systemName: symbol).font(.system(size: 21, weight: .medium)).foregroundStyle(blue)
                 .frame(width: 48, height: 48).background(blue.opacity(0.09), in: RoundedRectangle(cornerRadius: 14))
             VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.system(size: 16, weight: .bold))
-                Text(detail).font(.system(size: 13)).foregroundStyle(.secondary)
+                Text(title).font(.system(size: 15, weight: .bold))
+                Text(detail).font(.system(size: 12)).foregroundStyle(.secondary)
             }
             Spacer()
-        }.padding(16).background(.white, in: RoundedRectangle(cornerRadius: 18))
+        }.padding(15).background(.white, in: RoundedRectangle(cornerRadius: 16))
     }
 }
 
