@@ -71,6 +71,73 @@ class LanTransferEngine(
         pending[id]?.let { it.decision = if (accept) "accepted" else "rejected" }
     }
 
+    /** Sends a user-selected file to a discovered peer. The peer must approve before bytes are sent. */
+    fun sendFile(device: NearbyDevice, file: File, onState: (String) -> Unit) {
+        require(file.isFile && file.canRead())
+        executor.execute {
+            try {
+                val digest = MessageDigest.getInstance("SHA-256")
+                file.inputStream().buffered().use { input ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) { val n = input.read(buffer); if (n < 0) break; digest.update(buffer, 0, n) }
+                }
+                val hash = digest.digest().joinToString("") { "%02x".format(it) }
+                fun request(method: String, path: String, body: ByteArray? = null, contentType: String = "application/json"): Pair<Int, ByteArray> {
+                    val connection = (java.net.URL("http://${device.address.hostAddress}:${device.port}$path").openConnection() as java.net.HttpURLConnection)
+                    connection.requestMethod = method
+                    connection.connectTimeout = 8000
+                    connection.readTimeout = 120000
+                    connection.setRequestProperty("Connection", "close")
+                    if (body != null) {
+                        connection.doOutput = true
+                        connection.setRequestProperty("Content-Type", contentType)
+                        connection.setFixedLengthStreamingMode(body.size)
+                        connection.outputStream.use { it.write(body) }
+                    }
+                    val code = connection.responseCode
+                    val bytes = (if (code in 200..299) connection.inputStream else connection.errorStream)?.use { it.readBytes() } ?: ByteArray(0)
+                    connection.disconnect()
+                    return code to bytes
+                }
+                val offerBody = JSONObject().put("senderId",deviceId).put("senderName",Build.MODEL ?: "Android")
+                    .put("fileName",file.name).put("size",file.length()).put("sha256",hash)
+                    .put("mimeType","application/octet-stream").toString().toByteArray(Charsets.UTF_8)
+                val (offerCode, offerBytes) = request("POST","/v1/offers",offerBody)
+                check(offerCode == 202) { "Receiver rejected the offer request ($offerCode)" }
+                val offerId = JSONObject(String(offerBytes,Charsets.UTF_8)).getString("offerId")
+                onState("Waiting for receiver approval")
+                var state = "pending"
+                val deadline = System.currentTimeMillis() + 120_000
+                while (state == "pending" && System.currentTimeMillis() < deadline) {
+                    Thread.sleep(1000)
+                    val (code, bytes) = request("GET","/v1/offers/$offerId")
+                    check(code == 200) { "Could not query offer state ($code)" }
+                    state = JSONObject(String(bytes,Charsets.UTF_8)).optString("state","expired")
+                }
+                check(state == "accepted") { "Transfer was $state" }
+                onState("Sending")
+                val connection = (java.net.URL("http://${device.address.hostAddress}:${device.port}/v1/offers/$offerId/content").openConnection() as java.net.HttpURLConnection)
+                connection.requestMethod = "PUT"
+                connection.connectTimeout = 8000
+                connection.readTimeout = 120000
+                connection.setRequestProperty("Content-Type","application/octet-stream")
+                connection.setFixedLengthStreamingMode(file.length())
+                connection.doOutput = true
+                file.inputStream().buffered().use { input -> connection.outputStream.use { output ->
+                    val buffer = ByteArray(128 * 1024)
+                    while (true) { val n = input.read(buffer); if (n < 0) break; output.write(buffer,0,n) }
+                } }
+                val result = connection.responseCode
+                connection.disconnect()
+                check(result == 201) { "Receiver could not finalize the file ($result)" }
+                onState("Completed")
+            } catch (e: Exception) {
+                onState("Failed: ${e.message}")
+                onError("Send failed: ${e.message}")
+            }
+        }
+    }
+
     fun close() {
         stopVisibility()
         executor.shutdownNow()
