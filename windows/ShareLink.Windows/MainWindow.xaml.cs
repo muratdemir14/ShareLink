@@ -101,31 +101,49 @@ public partial class MainWindow : Window
             return;
         }
 
+        TransferProgress.Value = 0;
+        TransferStatus.Text = "Preparing transfer…";
         try
         {
+            SendFilesButtonState(true);
+            long totalBytes = _selectedFiles.Sum(file => new FileInfo(file).Length);
+            long completedBytes = 0;
             foreach (string file in _selectedFiles)
             {
+                long fileLength = new FileInfo(file).Length;
+                var progress = new Progress<(long Sent, long Total)>(value =>
+                {
+                    long overall = completedBytes + value.Sent;
+                    TransferProgress.Value = totalBytes == 0 ? 100 : overall * 100d / totalBytes;
+                    TransferStatus.Text = $"Sending {Path.GetFileName(file)} · {FormatBytes(value.Sent)} / {FormatBytes(value.Total)}";
+                });
                 bool sent = await LanTransferServer.SendAsync(device.Address, device.Port,
-                    Environment.MachineName, file);
+                    Environment.MachineName, file, progress);
                 if (!sent)
                 {
+                    TransferStatus.Text = $"Rejected or failed · {Path.GetFileName(file)}";
                     MessageBox.Show(this, $"{Path.GetFileName(file)} was rejected or the transfer failed.",
                         "ShareLink", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
+                completedBytes += fileLength;
+                _history.Insert(0, $"Sent · {Path.GetFileName(file)} · {FormatBytes(fileLength)}");
+                EmptyHistory.Visibility = Visibility.Collapsed;
             }
-            foreach (string file in _selectedFiles) _history.Insert(0, $"Sent · {Path.GetFileName(file)}");
-            EmptyHistory.Visibility = Visibility.Collapsed;
+            TransferProgress.Value = 100;
+            TransferStatus.Text = $"Completed · {_selectedFiles.Length} file(s) sent";
             MessageBox.Show(this, "All selected files were transferred successfully.",
                 "ShareLink", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex)
         {
+            TransferStatus.Text = $"Transfer failed · {ex.Message}";
             MessageBox.Show(this, ex.Message, "Transfer failed", MessageBoxButton.OK, MessageBoxImage.Error);
         }
+        finally { SendFilesButtonState(false); }
     }
 
-    private static string FormatBytes(long bytes) =>
+    private void SendFilesButtonState(bool sending)\n    {\n        TransferProgress.IsIndeterminate = sending && TransferProgress.Value == 0;\n        TransferStatus.Opacity = sending ? 1 : 0.85;\n    }\n\n    private static string FormatBytes(long bytes) =>
         bytes < 1024 ? $"{bytes} B" :
         bytes < 1024 * 1024 ? $"{bytes / 1024d:0.0} KB" :
         bytes < 1024L * 1024 * 1024 ? $"{bytes / (1024d * 1024):0.0} MB" :
