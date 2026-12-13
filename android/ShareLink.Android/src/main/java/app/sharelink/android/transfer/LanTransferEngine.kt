@@ -138,6 +138,47 @@ class LanTransferEngine(
         }
     }
 
+    /** Sends using the newline-framed ShareLink/1 TCP protocol shared with Windows. */
+    fun sendFileTcp(device: NearbyDevice, file: File, onState: (String) -> Unit) {
+        require(file.isFile && file.canRead())
+        executor.execute {
+            try {
+                val digest = MessageDigest.getInstance("SHA-256")
+                file.inputStream().buffered().use { input ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) { val count = input.read(buffer); if (count < 0) break; digest.update(buffer, 0, count) }
+                }
+                val hash = digest.digest().joinToString("") { "%02x".format(it) }
+                Socket(device.address, device.port).use { socket ->
+                    socket.soTimeout = 120_000
+                    val input = BufferedReader(InputStreamReader(socket.getInputStream(), Charsets.UTF_8))
+                    val output = socket.getOutputStream()
+                    val offer = JSONObject().put("Protocol","sharelink/1")
+                        .put("TransferId",UUID.randomUUID().toString().replace("-",""))
+                        .put("SenderName",Build.MODEL ?: "Android")
+                        .put("FileName",file.name).put("Size",file.length()).put("Sha256",hash)
+                    output.write((offer.toString() + "\n").toByteArray(Charsets.UTF_8))
+                    output.flush()
+                    onState("Waiting for approval")
+                    val decision = JSONObject(input.readLine() ?: error("Receiver disconnected"))
+                    check(decision.optString("decision") == "accept") { "Transfer rejected" }
+                    onState("Sending")
+                    file.inputStream().buffered().use { source ->
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) { val count = source.read(buffer); if (count < 0) break; output.write(buffer,0,count) }
+                    }
+                    output.flush()
+                    val result = JSONObject(input.readLine() ?: error("Receiver did not confirm completion"))
+                    check(result.optString("state") == "completed") { result.optString("message","Transfer failed") }
+                }
+                onState("Completed")
+            } catch (e: Exception) {
+                onState("Failed: ${e.message}")
+                onError("Send failed: ${e.message}")
+            }
+        }
+    }
+
     fun close() {
         stopVisibility()
         executor.shutdownNow()
