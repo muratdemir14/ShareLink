@@ -2,9 +2,11 @@ name: ShareLink UI tests and recordings
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
   pull_request:
-    branches: [main]
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
@@ -24,10 +26,10 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.9"
+          gradle-version: '8.9'
       - name: Build debug APK
         run: gradle --no-daemon --no-configuration-cache -Pandroid.useAndroidX=true :android:ShareLink.Android:assembleDebug
       - name: Boot emulator, click through app, capture screen and video
@@ -39,7 +41,10 @@ jobs:
           script: |
             mkdir -p artifacts/android
             APK="$(find android/ShareLink.Android/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -print -quit)"
-            if [ -z "$APK" ]; then echo "Debug APK was not produced"; exit 1; fi
+            if [ -z "$APK" ]; then
+              echo "Debug APK was not produced"
+              exit 1
+            fi
             adb install "$APK"
             adb shell am force-stop app.sharelink.android || true
             adb shell monkey -p app.sharelink.android 1
@@ -66,9 +71,9 @@ jobs:
             sleep 2
             adb shell input tap 330 130
             sleep 5
-            wait $RECORD_PID || true
+            wait "$RECORD_PID" || true
             adb pull /sdcard/sharelink-ui-test.mp4 artifacts/android/ShareLink-Android-UI.mp4
-            adb shell dumpsys activity activities | grep -q 'app.sharelink.android' 
+            adb shell dumpsys activity activities | grep -q 'app.sharelink.android'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -85,7 +90,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: "8.0.x"
+          dotnet-version: '8.0.x'
       - name: Publish Windows app
         run: dotnet publish windows/ShareLink.Windows/ShareLink.Windows.csproj --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true --output artifacts/windows
       - name: Install FFmpeg
@@ -104,29 +109,30 @@ jobs:
             $g = [System.Drawing.Graphics]::FromImage($bmp)
             $g.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
             $bmp.Save("$PWD/artifacts/windows-evidence/$name.png", [System.Drawing.Imaging.ImageFormat]::Png)
-            $g.Dispose(); $bmp.Dispose()
+            $g.Dispose()
+            $bmp.Dispose()
           }
           [Microsoft.VisualBasic.Interaction]::AppActivate($app.Id)
-          Save-Shot "01-home"
-          [System.Windows.Forms.SendKeys]::SendWait("{TAB}{TAB}{TAB}{ENTER}")
+          Save-Shot '01-home'
+          [System.Windows.Forms.SendKeys]::SendWait('{TAB}{TAB}{TAB}{ENTER}')
           Start-Sleep -Seconds 2
-          Save-Shot "02-devices"
-          [System.Windows.Forms.SendKeys]::SendWait("{TAB}{TAB}{ENTER}")
+          Save-Shot '02-devices'
+          [System.Windows.Forms.SendKeys]::SendWait('{TAB}{TAB}{ENTER}')
           Start-Sleep -Seconds 2
-          Save-Shot "03-transfers"
-          [System.Windows.Forms.SendKeys]::SendWait("{TAB}{TAB}{ENTER}")
+          Save-Shot '03-transfers'
+          [System.Windows.Forms.SendKeys]::SendWait('{TAB}{TAB}{ENTER}')
           Start-Sleep -Seconds 2
-          Save-Shot "04-settings"
+          Save-Shot '04-settings'
           $ffmpeg = (Get-Command ffmpeg).Source
-          $record = Start-Process $ffmpeg -ArgumentList @("-y","-f","gdigrab","-framerate","10","-i","desktop","-t","20","-pix_fmt","yuv420p","artifacts/windows-evidence/ShareLink-Windows-UI.mp4") -PassThru -WindowStyle Hidden
+          $record = Start-Process $ffmpeg -ArgumentList @('-y','-f','gdigrab','-framerate','10','-i','desktop','-t','20','-pix_fmt','yuv420p','artifacts/windows-evidence/ShareLink-Windows-UI.mp4') -PassThru -WindowStyle Hidden
           [Microsoft.VisualBasic.Interaction]::AppActivate($app.Id)
-          [System.Windows.Forms.SendKeys]::SendWait("{TAB}{ENTER}")
+          [System.Windows.Forms.SendKeys]::SendWait('{TAB}{ENTER}')
           Start-Sleep -Seconds 3
-          [System.Windows.Forms.SendKeys]::SendWait("{TAB}{TAB}{ENTER}")
+          [System.Windows.Forms.SendKeys]::SendWait('{TAB}{TAB}{ENTER}')
           Start-Sleep -Seconds 3
-          [System.Windows.Forms.SendKeys]::SendWait("{TAB}{TAB}{TAB}{ENTER}")
+          [System.Windows.Forms.SendKeys]::SendWait('{TAB}{TAB}{TAB}{ENTER}')
           Wait-Process -Id $record.Id -Timeout 30 -ErrorAction SilentlyContinue
-          if ($app.HasExited) { throw "ShareLink exited during UI smoke test." }
+          if ($app.HasExited) { throw 'ShareLink exited during UI smoke test.' }
           Stop-Process -Id $app.Id -Force
       - uses: actions/upload-artifact@v4
         if: always()
