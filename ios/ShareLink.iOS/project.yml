@@ -1,0 +1,30 @@
+name: ShareLink
+options:
+  bundleIdPrefix: app.sharelink
+  deploymentTarget:
+    iOS: "16.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    INFOPLIST_KEY_CFBundleDisplayName: ShareLink
+    INFOPLIST_KEY_NSLocalNetworkUsageDescription: ShareLink uses your local Wi-Fi network to discover nearby devices and transfer files.
+    INFOPLIST_KEY_NSBonjourServices:
+      - _http._tcp
+    GENERATE_INFOPLIST_FILE: YES
+    CODE_SIGNING_ALLOWED: NO
+targets:
+  ShareLink:
+    type: application
+    platform: iOS
+    sources:
+      - path: ShareLinkApp.swift
+      - path: Transfer/LanTransferEngine.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.sharelink.ios
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIBackgroundModes:
+          - processing
+          - fetch
+        SUPPORTS_MACCATALYST: NO
