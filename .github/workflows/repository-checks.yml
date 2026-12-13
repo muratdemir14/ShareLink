@@ -1,0 +1,52 @@
+name: Repository checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  repository-structure:
+    name: Validate repository foundation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Verify required project files
+        shell: bash
+        run: |
+          set -euo pipefail
+          required_files=(
+            README.md
+            LICENSE
+            docs/ARCHITECTURE.md
+            docs/PROTOCOL.md
+            docs/SECURITY.md
+            docs/CONTRIBUTING.md
+            core/protocol/README.md
+            android/ShareLink.Android/README.md
+            ios/ShareLink.iOS/README.md
+            macos/ShareLink.macOS/README.md
+            windows/ShareLink.Windows/README.md
+          )
+          for file in "${required_files[@]}"; do
+            test -s "$file" || {
+              echo "::error file=$file::Required project file is missing or empty"
+              exit 1
+            }
+          done
+
+      - name: Check for accidental secret files
+        shell: bash
+        run: |
+          set -euo pipefail
+          if find . -type f \( -name '*.p12' -o -name '*.pfx' -o -name '*.keystore' -o -name '*.jks' \) -print -quit | grep -q .; then
+            echo "::error::Potential signing credential found in repository"
+            exit 1
+          fi
