@@ -49,18 +49,24 @@ class MainActivity : ComponentActivity() {
     private val picker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         val target = selectedDevice
         if (target == null || uris.isNullOrEmpty()) return@registerForActivityResult
+        startTransferService("Preparing ${uris.size} file(s)")
         Executors.newSingleThreadExecutor().execute {
-            uris.forEach { uri ->
-                try {
-                    val file = copyToCache(uri)
-                    engine.sendFile(target, file) { message ->
-                        runOnUiThread {
-                            status = message
-                            if (message == "Completed") { recordActivity("Sent · ${file.name}"); notifyTransfer("File sent", file.name) }
-                            if (message.startsWith("Failed")) recordActivity(message)
+            try {
+                uris.forEach { uri ->
+                    try {
+                        val file = copyToCache(uri)
+                        engine.sendFile(target, file) { message ->
+                            runOnUiThread {
+                                status = message
+                                updateTransferService(message)
+                                if (message == "Completed") { recordActivity("Sent · ${file.name}"); notifyTransfer("File sent", file.name) }
+                                if (message.startsWith("Failed")) recordActivity(message)
+                            }
                         }
-                    }
-                } catch (e: Exception) { runOnUiThread { status = "Failed: ${e.message}" } }
+                    } catch (e: Exception) { runOnUiThread { status = "Failed: ${e.message}"; updateTransferService(status) } }
+                }
+            } finally {
+                runOnUiThread { stopTransferService() }
             }
         }
     }
@@ -152,6 +158,26 @@ class MainActivity : ComponentActivity() {
         while (history.size > 100) history.removeAt(history.lastIndex)
         getSharedPreferences("sharelink_activity", MODE_PRIVATE).edit()
             .putString("items", history.joinToString("\n")).apply()
+    }
+
+    private fun startTransferService(message: String) {
+        val intent = android.content.Intent(this, TransferForegroundService::class.java)
+            .setAction(TransferForegroundService.ACTION_START)
+            .putExtra(TransferForegroundService.EXTRA_STATUS, message)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
+    }
+
+    private fun updateTransferService(message: String) {
+        val intent = android.content.Intent(this, TransferForegroundService::class.java)
+            .setAction(TransferForegroundService.ACTION_UPDATE)
+            .putExtra(TransferForegroundService.EXTRA_STATUS, message)
+        startService(intent)
+    }
+
+    private fun stopTransferService() {
+        val intent = android.content.Intent(this, TransferForegroundService::class.java)
+            .setAction(TransferForegroundService.ACTION_STOP)
+        startService(intent)
     }
 
     private fun notifyTransfer(title: String, fileName: String) {
