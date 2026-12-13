@@ -28,6 +28,8 @@
             <ComboBox x:Name="DevicePicker" DisplayMemberPath="Name" Height="34" Margin="0,14,0,0" ToolTip="Choose a nearby device"/>
             <Button Content="Send selected files" Width="180" HorizontalAlignment="Left" Margin="0,10,0,0" Click="SendFiles_Click"/>
             <TextBlock x:Name="SelectedFiles" Text="No files selected" Foreground="#778197" Margin="0,14,0,0"/>
+            <TextBlock x:Name="TransferStatus" Text="Ready" Foreground="#526078" Margin="0,14,0,6"/>
+            <ProgressBar x:Name="TransferProgress" Height="9" Minimum="0" Maximum="100" Value="0" Background="#E8EDF5" Foreground="#1A73E8"/>
           </StackPanel>
         </Border>
         <Border Background="White" CornerRadius="20" Padding="26">
