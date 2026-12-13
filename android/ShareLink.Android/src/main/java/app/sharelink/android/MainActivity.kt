@@ -1,6 +1,10 @@
 package app.sharelink.android
 
 import android.app.AlertDialog
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
@@ -49,7 +53,7 @@ class MainActivity : ComponentActivity() {
                     engine.sendFile(target, file) { message ->
                         runOnUiThread {
                             status = message
-                            if (message == "Completed") history.add("Sent · ${file.name}")
+                            if (message == "Completed") { history.add("Sent · ${file.name}"); notifyTransfer("File sent", file.name) }
                             if (message.startsWith("Failed")) history.add(message)
                         }
                     }
@@ -78,6 +82,7 @@ class MainActivity : ComponentActivity() {
             onTransferComplete = { file, name -> runOnUiThread {
                 history.add("Received · $name")
                 status = "Received $name"
+                notifyTransfer("File received", name)
             } },
             onError = { message -> runOnUiThread { status = message } }
         )
@@ -129,6 +134,22 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+
+    private fun notifyTransfer(title: String, fileName: String) {
+        val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        val channelId = "sharelink-transfers"
+        if (Build.VERSION.SDK_INT >= 26) {
+            manager.createNotificationChannel(NotificationChannel(channelId, "ShareLink transfers", NotificationManager.IMPORTANCE_DEFAULT))
+        }
+        val notification = NotificationCompat.Builder(this, channelId)
+            .setSmallIcon(R.drawable.sharelink_mark)
+            .setContentTitle(title)
+            .setContentText(fileName)
+            .setAutoCancel(true)
+            .build()
+        try { manager.notify((System.currentTimeMillis() % Int.MAX_VALUE).toInt(), notification) } catch (_: SecurityException) { }
     }
 
     private fun copyToCache(uri: Uri): File {
