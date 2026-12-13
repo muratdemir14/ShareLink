@@ -44,6 +44,8 @@ class MainActivity : ComponentActivity() {
     private var selectedDevice by mutableStateOf<LanTransferEngine.NearbyDevice?>(null)
     private var pendingOffer by mutableStateOf<LanTransferEngine.IncomingOffer?>(null)
 
+    private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
     private val picker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         val target = selectedDevice
         if (target == null || uris.isNullOrEmpty()) return@registerForActivityResult
@@ -65,6 +67,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        }
         val savedActivity = getSharedPreferences("sharelink_activity", MODE_PRIVATE)
             .getString("items", "") ?: ""
         history.addAll(savedActivity.split("\n").filter { it.isNotBlank() })
