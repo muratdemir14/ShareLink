@@ -92,8 +92,8 @@ struct ShareLinkRootView: View {
             case .success(let urls):
                 for url in urls {
                     Task {
-                        do { try await engine.sendFile(url, to: device); await MainActor.run { transferStatus = "Sent · \\(url.lastPathComponent)" } }
-                        catch { await MainActor.run { transferStatus = "Failed · \\(error.localizedDescription)" } }
+                        do { try await engine.sendFile(url, to: device); await MainActor.run { transferStatus = "Sent · \(url.lastPathComponent)" } }
+                        catch { await MainActor.run { transferStatus = "Failed · \(error.localizedDescription)" } }
                     }
                 }
             case .failure(let error): transferStatus = error.localizedDescription
