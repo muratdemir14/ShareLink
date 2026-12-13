@@ -237,14 +237,16 @@ class LanTransferEngine(
     private fun handle(socket: Socket) {
         socket.use { s ->
             s.soTimeout = 120_000
-            val reader = BufferedReader(InputStreamReader(s.getInputStream(), Charsets.US_ASCII))
-            val request = reader.readLine()?.split(" ") ?: return
+            // Read only HTTP header bytes. BufferedReader may read ahead into the binary
+            // PUT body, stealing bytes from the file stream on some JVMs.
+            val input = s.getInputStream()
+            val request = readHttpLine(input)?.split(" ") ?: return
             if (request.size < 2) return
             val method = request[0]
             val path = request[1]
             val headers = mutableMapOf<String, String>()
             while (true) {
-                val line = reader.readLine() ?: break
+                val line = readHttpLine(input) ?: return
                 if (line.isEmpty()) break
                 val colon = line.indexOf(':')
                 if (colon > 0) headers[line.substring(0, colon).trim().lowercase()] = line.substring(colon + 1).trim()
@@ -323,6 +325,17 @@ class LanTransferEngine(
         val name = input.substringAfterLast('/').substringAfterLast('\\').replace(Regex("[\\p{Cntrl}]"), "_").take(180)
         require(name.isNotBlank() && name != "." && name != "..")
         return name
+    }
+
+    private fun readHttpLine(input: java.io.InputStream): String? {
+        val line = StringBuilder()
+        while (line.length <= 16 * 1024) {
+            val value = input.read()
+            if (value < 0) return if (line.isEmpty()) null else line.toString()
+            if (value == 10) return line.toString().trimEnd('\\r')
+            line.append(value.toChar())
+        }
+        throw IllegalStateException("HTTP header line is too long")
     }
 
     private fun readBody(socket: Socket, length: Long, max: Long): String {
