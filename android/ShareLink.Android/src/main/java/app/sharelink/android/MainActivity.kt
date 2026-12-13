@@ -54,8 +54,8 @@ class MainActivity : ComponentActivity() {
                     engine.sendFile(target, file) { message ->
                         runOnUiThread {
                             status = message
-                            if (message == "Completed") { history.add("Sent · ${file.name}"); notifyTransfer("File sent", file.name) }
-                            if (message.startsWith("Failed")) history.add(message)
+                            if (message == "Completed") { recordActivity("Sent · ${file.name}"); notifyTransfer("File sent", file.name) }
+                            if (message.startsWith("Failed")) recordActivity(message)
                         }
                     }
                 } catch (e: Exception) { runOnUiThread { status = "Failed: ${e.message}" } }
@@ -65,6 +65,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        history.addAll(getSharedPreferences("sharelink_activity", MODE_PRIVATE).getString("items", "")
+            .split("\n").filter { it.isNotBlank() })
         engine = LanTransferEngine(
             applicationContext,
             onDevice = { device -> runOnUiThread {
@@ -81,7 +83,7 @@ class MainActivity : ComponentActivity() {
                     .show()
             } },
             onTransferComplete = { file, name -> runOnUiThread {
-                history.add("Received · $name")
+                recordActivity("Received · $name")
                 status = "Received $name"
                 notifyTransfer("File received", name)
             } },
@@ -138,6 +140,13 @@ class MainActivity : ComponentActivity() {
                 }
     }
 
+
+    private fun recordActivity(entry: String) {
+        history.add(0, entry)
+        while (history.size > 100) history.removeAt(history.lastIndex)
+        getSharedPreferences("sharelink_activity", MODE_PRIVATE).edit()
+            .putString("items", history.joinToString("\n")).apply()
+    }
 
     private fun notifyTransfer(title: String, fileName: String) {
         val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
