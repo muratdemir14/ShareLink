@@ -1,0 +1,48 @@
+name: Build ShareLink apps
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: Android debug build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build Android app
+        run: gradle --no-daemon :android:ShareLink.Android:assembleDebug
+
+  windows:
+    name: Windows app build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Build Windows app
+        run: dotnet build windows/ShareLink.Windows/ShareLink.Windows.csproj --configuration Release
+
+  apple-source-check:
+    name: Validate Apple source files
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check Swift source files
+        run: |
+          test -s ios/ShareLink.iOS/ShareLinkApp.swift
+          test -s macos/ShareLink.macOS/ShareLinkApp.swift
+          swiftc -frontend -parse ios/ShareLink.iOS/ShareLinkApp.swift
+          swiftc -frontend -parse macos/ShareLink.macOS/ShareLinkApp.swift
