@@ -6,8 +6,8 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.* 
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -15,8 +15,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.app.NotificationChannelCompat
-import androidx.core.app.NotificationManagerCompat
+import androidx.compose.material.Text
+import androidx.compose.ui.window.Dialog
 
 private val Blue = Color(0xFF1A73E8)
 private val Ink = Color(0xFF172033)
@@ -26,16 +26,7 @@ private val Surface = Color(0xFFF4F7FC)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        createNotificationChannel()
         setContent { ShareLinkApp() }
-    }
-
-    private fun createNotificationChannel() {
-        val channel = NotificationChannelCompat.Builder("transfer_complete", NotificationManagerCompat.IMPORTANCE_DEFAULT)
-            .setName("Transfer notifications")
-            .setDescription("Notifications when a file has been received")
-            .build()
-        NotificationManagerCompat.from(this).createNotificationChannel(channel)
     }
 }
 
@@ -43,12 +34,11 @@ class MainActivity : ComponentActivity() {
 private fun ShareLinkApp() {
     var tab by remember { mutableStateOf("Home") }
     var visible by remember { mutableStateOf(false) }
+    var showVisibilityDialog by remember { mutableStateOf(false) }
     val tabs = listOf("Home", "Devices", "Activity", "Settings")
     Column(Modifier.fillMaxSize().background(Surface)) {
         Row(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 22.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(38.dp).background(Blue, RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
-                Text("↗", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-            }
+            ShareLinkMark(Modifier.size(38.dp))
             Spacer(Modifier.width(11.dp))
             Column {
                 Text("ShareLink", color = Ink, fontSize = 21.sp, fontWeight = FontWeight.Bold)
@@ -81,11 +71,11 @@ private fun ShareLinkApp() {
                     Row(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(16.dp)).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("Device visibility", color = Ink, fontWeight = FontWeight.SemiBold)
-                            Text(if (visible) "Visible while this screen is active" else "You are currently hidden", color = Muted, fontSize = 12.sp)
+                            Text(if (visible) "Visibility enabled for this session" else "This device is hidden", color = Muted, fontSize = 12.sp)
                         }
-                        Switch(checked = visible, onCheckedChange = { visible = it })
+                        VisibilityToggle(visible) { visible = it }
                     }
-                    InfoCard("No devices yet", "Nearby discovery will appear here when the local-network discovery service is connected.")
+                    InfoCard("No devices yet", "Nearby devices will appear here when local-network discovery is implemented.")
                 }
                 "Activity" -> {
                     Text("Transfers", color = Ink, fontSize = 24.sp, fontWeight = FontWeight.Bold)
@@ -98,6 +88,20 @@ private fun ShareLinkApp() {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ShareLinkMark(modifier: Modifier = Modifier) {
+    Box(modifier.background(Blue, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+        Text("S", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
+    }
+}
+
+@Composable
+private fun VisibilityToggle(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    Box(Modifier.size(width = 48.dp, height = 28.dp).background(if (checked) Blue else Color(0xFFDCE2EC), CircleShape).clickable { onCheckedChange(!checked) }.padding(3.dp), contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart) {
+        Box(Modifier.size(22.dp).background(Color.White, CircleShape))
     }
 }
 
