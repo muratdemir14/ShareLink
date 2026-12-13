@@ -2,14 +2,14 @@ using Microsoft.Win32;
 using System.IO;
 using System.Collections.ObjectModel;
 using System.Windows;
+using ShareLink.Windows.Transfer;
 
 namespace ShareLink.Windows;
 
 public partial class MainWindow : Window
 {
-    private readonly LanDiscoveryService _discovery = new();
-    private readonly ObservableCollection<DiscoveredDevice> _devices = new();
-    private LanTransferServer? _transferServer;
+    private LanTransferEngine? _engine;
+    private readonly ObservableCollection<LanTransferEngine.NearbyDevice> _devices = new();
     private string[] _selectedFiles = [];
     private readonly ObservableCollection<string> _history = new();
 
@@ -18,15 +18,6 @@ public partial class MainWindow : Window
         InitializeComponent();
         DevicePicker.ItemsSource = _devices;
         TransferHistory.ItemsSource = _history;
-        _discovery.DevicesChanged += devices => Dispatcher.Invoke(() =>
-        {
-            _devices.Clear();
-            foreach (var device in devices.OrderByDescending(d => d.LastSeen))
-                _devices.Add(device);
-            DeviceStatus.Text = _devices.Count == 0
-                ? "No devices discovered yet"
-                : $"{_devices.Count} device(s) available";
-        });
         Closed += async (_, _) => await StopSharingAsync();
     }
 
@@ -42,7 +33,7 @@ public partial class MainWindow : Window
 
     private async void Visibility_Click(object sender, RoutedEventArgs e)
     {
-        if (_transferServer is not null)
+        if (_engine is not null)
         {
             await StopSharingAsync();
             return;
@@ -50,21 +41,37 @@ public partial class MainWindow : Window
 
         string receivePath = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "ShareLink");
-        _transferServer = new LanTransferServer(receivePath);
-        _transferServer.ApprovalRequested += offer => Dispatcher.InvokeAsync(() =>
-            MessageBox.Show(this,
+        _engine = new LanTransferEngine(receivePath);
+        _engine.DeviceFound += device => Dispatcher.Invoke(() =>
+        {
+            var existing = _devices.FirstOrDefault(d => d.Id == device.Id);
+            if (existing is not null) _devices.Remove(existing);
+            _devices.Add(device);
+            DeviceStatus.Text = $"{_devices.Count} device(s) available";
+        });
+        _engine.OfferReceived += offer => Dispatcher.InvokeAsync(() =>
+        {
+            var answer = MessageBox.Show(this,
                 $"{offer.SenderName} wants to send {offer.FileName} ({FormatBytes(offer.Size)}).\n\nAccept this file?",
-                "Incoming ShareLink transfer", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes).Task;
-        _transferServer.TransferCompleted += (file, offer) => Dispatcher.Invoke(() =>
-            MessageBox.Show(this, $"Received {offer.FileName}.\nSaved to: {file}",
-                "ShareLink transfer complete", MessageBoxButton.OK, MessageBoxImage.Information));
+                "Incoming ShareLink transfer", MessageBoxButton.YesNo, MessageBoxImage.Question);
+            _engine?.DecideOffer(offer.Id, answer == MessageBoxResult.Yes);
+        });
+        _engine.TransferCompleted += (file, name) => Dispatcher.Invoke(() =>
+        {
+            _history.Insert(0, $"Received · {name}");
+            EmptyHistory.Visibility = Visibility.Collapsed;
+            TransferStatus.Text = $"Received · {name}";
+            MessageBox.Show(this, $"Received {name}.\nSaved to: {file}",
+                "ShareLink transfer complete", MessageBoxButton.OK, MessageBoxImage.Information);
+        });
+        _engine.Error += message => Dispatcher.Invoke(() => TransferStatus.Text = $"Network: {message}");
 
         try
         {
-            _transferServer.Start();
-            await _discovery.StartAsync();
+            _engine.StartVisibility();
             VisibilityButton.Content = "Disable visibility";
             VisibilityStatus.Text = "Visible on this Wi-Fi session";
+            TransferStatus.Text = "ShareLink HTTP v1 service is running";
         }
         catch (Exception ex)
         {
@@ -75,12 +82,13 @@ public partial class MainWindow : Window
 
     private async Task StopSharingAsync()
     {
-        await _discovery.StopAsync();
-        if (_transferServer is not null)
+        if (_engine is not null)
         {
-            await _transferServer.DisposeAsync();
-            _transferServer = null;
+            await _engine.DisposeAsync();
+            _engine = null;
         }
+        _devices.Clear();
+        DeviceStatus.Text = "No devices discovered yet";
         if (IsLoaded)
         {
             VisibilityButton.Content = "Enable visibility";
@@ -95,7 +103,7 @@ public partial class MainWindow : Window
             MessageBox.Show(this, "Choose at least one file first.", "ShareLink", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
-        if (DevicePicker.SelectedItem is not DiscoveredDevice device)
+        if (DevicePicker.SelectedItem is not LanTransferEngine.NearbyDevice device)
         {
             MessageBox.Show(this, "Choose a nearby device first.", "ShareLink", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
@@ -103,9 +111,9 @@ public partial class MainWindow : Window
 
         TransferProgress.Value = 0;
         TransferStatus.Text = "Preparing transfer…";
+        SendFilesButtonState(true);
         try
         {
-            SendFilesButtonState(true);
             long totalBytes = _selectedFiles.Sum(file => new FileInfo(file).Length);
             long completedBytes = 0;
             foreach (string file in _selectedFiles)
@@ -117,12 +125,11 @@ public partial class MainWindow : Window
                     TransferProgress.Value = totalBytes == 0 ? 100 : overall * 100d / totalBytes;
                     TransferStatus.Text = $"Sending {Path.GetFileName(file)} · {FormatBytes(value.Sent)} / {FormatBytes(value.Total)}";
                 });
-                bool sent = await LanTransferServer.SendAsync(device.Address, device.Port,
-                    Environment.MachineName, file, progress);
+                bool sent = await Task.Run(() => _engine?.SendAsync(device, file, progress) ?? Task.FromResult(false));
                 if (!sent)
                 {
-                    TransferStatus.Text = $"Rejected or failed · {Path.GetFileName(file)}";
-                    MessageBox.Show(this, $"{Path.GetFileName(file)} was rejected or the transfer failed.",
+                    TransferStatus.Text = $"Rejected or expired · {Path.GetFileName(file)}";
+                    MessageBox.Show(this, $"{Path.GetFileName(file)} was rejected, expired, or the transfer failed.",
                         "ShareLink", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
@@ -143,7 +150,13 @@ public partial class MainWindow : Window
         finally { SendFilesButtonState(false); }
     }
 
-    private void SendFilesButtonState(bool sending)\n    {\n        TransferProgress.IsIndeterminate = sending && TransferProgress.Value == 0;\n        TransferStatus.Opacity = sending ? 1 : 0.85;\n    }\n\n    private static string FormatBytes(long bytes) =>
+    private void SendFilesButtonState(bool sending)
+    {
+        TransferProgress.IsIndeterminate = false;
+        TransferStatus.Opacity = sending ? 1 : 0.85;
+    }
+
+    private static string FormatBytes(long bytes) =>
         bytes < 1024 ? $"{bytes} B" :
         bytes < 1024 * 1024 ? $"{bytes / 1024d:0.0} KB" :
         bytes < 1024L * 1024 * 1024 ? $"{bytes / (1024d * 1024):0.0} MB" :
