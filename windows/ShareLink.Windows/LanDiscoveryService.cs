@@ -55,7 +55,7 @@ public sealed class LanDiscoveryService : IAsyncDisposable
         while (!token.IsCancellationRequested)
         {
             var beacon = new Beacon("sharelink/1", _deviceId, _deviceName, "windows", TransferPort, 6);
-            var bytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(beacon) + "\n");
+            var bytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(beacon, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }) + "\n");
             try { await sender.SendAsync(bytes, endpoint, token); }
             catch (OperationCanceledException) { break; }
             catch (SocketException) { }
@@ -78,7 +78,7 @@ public sealed class LanDiscoveryService : IAsyncDisposable
 
             try
             {
-                var beacon = JsonSerializer.Deserialize<Beacon>(Encoding.UTF8.GetString(packet.Buffer));
+                var beacon = JsonSerializer.Deserialize<Beacon>(Encoding.UTF8.GetString(packet.Buffer), new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
                 if (beacon is null || beacon.Protocol != "sharelink/1" ||
                     string.IsNullOrWhiteSpace(beacon.Id) || beacon.Id == _deviceId ||
                     beacon.Port is < 1 or > 65535) continue;
