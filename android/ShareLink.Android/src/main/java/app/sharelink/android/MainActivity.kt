@@ -107,7 +107,7 @@ class MainActivity : ComponentActivity() {
                         "Home" -> {
                             Text("Send files directly over your local network.")
                             Spacer(Modifier.height(12.dp))
-                            Box(Modifier.background(Blue, RoundedCornerShape(12.dp)).clickable { shareVisibilityEnabled = !shareVisibilityEnabled; if (shareVisibilityEnabled) engine.startVisibility() else engine.stopVisibility() }.padding(14.dp)) { BasicText(if (shareVisibilityEnabled) "Stop visibility" else "Become shareVisibilityEnabled", style = TextStyle(color = Color.White)) }
+                            Box(Modifier.background(Blue, RoundedCornerShape(12.dp)).clickable { shareVisibilityEnabled = !shareVisibilityEnabled; if (shareVisibilityEnabled) engine.startVisibility() else engine.stopVisibility() }.padding(14.dp)) { BasicText(if (shareVisibilityEnabled) "Stop visibility" else "Become visible", style = TextStyle(color = Color.White)) }
                             Text(if (shareVisibilityEnabled) "Visible to nearby devices" else "Hidden")
                             Text(status)
                             Box(Modifier.background(Color.White, RoundedCornerShape(12.dp)).clickable { tab = "Devices" }.padding(14.dp)) { BasicText("Choose a device", style = TextStyle(color = Blue)) }
@@ -127,7 +127,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                             }
-                            if (devices.isEmpty()) Text("No shareVisibilityEnabled devices found yet.")
+                            if (devices.isEmpty()) Text("No visible devices found yet.")
                         }
                         else -> {
                             Text("Transfer activity")
