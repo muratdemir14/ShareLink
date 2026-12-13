@@ -27,9 +27,11 @@ This document records the interoperable transport contract for ShareLink clients
 - Bind visibility and listening sockets to the user-controlled visibility session.
 - Plain LAN HTTP is not authenticated or encrypted. A production release must add authenticated key agreement and an encrypted transport (TLS or an equivalent Noise-based channel) before describing transfers as secure. SHA-256 detects corruption; it does not authenticate peers or encrypt content.
 
-## Implementation status / known interoperability boundary
+## Implementation status
 
-Android and Apple transfer engines currently expose the HTTP endpoints above. The Windows receiver currently implements a newline-delimited TCP offer protocol instead of these HTTP routes. Therefore Windows is not yet wire-compatible with Android/iOS/macOS; do not claim universal cross-platform transfers until Windows is migrated and device-to-device tests pass.
+Android, iOS, macOS, and Windows code paths now target the HTTP endpoints above for offers, approval polling, and content upload. Windows' desktop UI is wired to its HTTP LAN engine for both discovery and sending; its previous newline-delimited TCP sender/server is no longer used by the main window.
+
+This is source-level protocol alignment, not proof of successful interoperability. Device-to-device tests across all directed platform pairs are still required. Windows HttpListener URL reservation/firewall behavior must also be validated on clean Windows installations.
 
 ## Required interoperability tests
 
