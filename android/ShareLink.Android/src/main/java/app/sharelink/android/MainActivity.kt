@@ -108,15 +108,13 @@ class MainActivity : ComponentActivity() {
                             Text(if (visible) "Visibility is on" else "Turn on visibility to discover devices")
                             LazyColumn {
                                 items(devices) { device ->
-                                    Card(Modifier.fillMaxWidth().padding(vertical = 5.dp).clickable {
+                                    Column(Modifier.fillMaxWidth().padding(vertical = 5.dp).background(Color.White, RoundedCornerShape(14.dp)).clickable {
                                         selectedDevice = device
                                         picker.launch(arrayOf("*/*"))
-                                    }) {
-                                        Column(Modifier.padding(14.dp)) {
+                                    }.padding(14.dp)) {
                                             BasicText(device.name, style = TextStyle(color = Blue, fontWeight = FontWeight.Bold))
                                             BasicText("${device.kind} · ${device.address.hostAddress}")
                                             BasicText("Tap to choose files")
-                                        }
                                     }
                                 }
                             }
@@ -149,4 +147,9 @@ class MainActivity : ComponentActivity() {
         if (::engine.isInitialized) engine.stopVisibility()
         super.onDestroy()
     }
+}
+
+@Composable
+private fun Text(value: String, modifier: Modifier = Modifier, color: Color = Color(0xFF172033), fontSize: androidx.compose.ui.unit.TextUnit = 14.sp) {
+    BasicText(value, modifier = modifier, style = TextStyle(color = color, fontSize = fontSize))
 }
