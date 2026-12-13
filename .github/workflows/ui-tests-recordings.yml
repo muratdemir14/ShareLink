@@ -1,0 +1,235 @@
+name: ShareLink UI tests and recordings
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sharelink-ui-tests-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  android-ui:
+    name: Android emulator UI smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Build debug APK
+        run: gradle --no-daemon --no-configuration-cache -Pandroid.useAndroidX=true :android:ShareLink.Android:assembleDebug
+      - name: Boot emulator, click through app, capture screen and video
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          profile: pixel_6
+          script: |
+            mkdir -p artifacts/android
+            adb install android/ShareLink.Android/build/outputs/apk/debug/ShareLink.Android-debug.apk
+            adb shell am force-stop app.sharelink.android || true
+            adb shell monkey -p app.sharelink.android 1
+            sleep 8
+            adb shell screencap -p /sdcard/sharelink-home.png
+            adb pull /sdcard/sharelink-home.png artifacts/android/01-home.png
+            adb shell input tap 170 350
+            sleep 3
+            adb shell screencap -p /sdcard/sharelink-visible.png
+            adb pull /sdcard/sharelink-visible.png artifacts/android/02-visibility.png
+            adb shell input tap 175 130
+            sleep 3
+            adb shell screencap -p /sdcard/sharelink-devices.png
+            adb pull /sdcard/sharelink-devices.png artifacts/android/03-devices.png
+            adb shell input tap 330 130
+            sleep 3
+            adb shell screencap -p /sdcard/sharelink-activity.png
+            adb pull /sdcard/sharelink-activity.png artifacts/android/04-activity.png
+            adb shell screenrecord --time-limit 20 /sdcard/sharelink-ui-test.mp4 &
+            RECORD_PID=$!
+            adb shell input tap 170 130
+            sleep 2
+            adb shell input tap 170 350
+            sleep 2
+            adb shell input tap 330 130
+            sleep 5
+            wait $RECORD_PID || true
+            adb pull /sdcard/sharelink-ui-test.mp4 artifacts/android/ShareLink-Android-UI.mp4
+            adb shell dumpsys activity activities | grep -q 'app.sharelink.android' 
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ShareLink-Android-UI-Evidence
+          path: artifacts/android/
+          if-no-files-found: warn
+          retention-days: 30
+
+  windows-ui:
+    name: Windows WPF UI smoke test
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Publish Windows app
+        run: dotnet publish windows/ShareLink.Windows/ShareLink.Windows.csproj --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true --output artifacts/windows
+      - name: Install FFmpeg
+        run: choco install ffmpeg -y --no-progress
+      - name: Launch, navigate with keyboard, capture screenshots and recording
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force artifacts/windows-evidence | Out-Null
+          $app = Start-Process "$PWD/artifacts/windows/ShareLink.exe" -PassThru
+          Start-Sleep -Seconds 8
+          Add-Type -AssemblyName System.Windows.Forms
+          Add-Type -AssemblyName System.Drawing
+          $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          function Save-Shot([string]$name) {
+            $bmp = New-Object System.Drawing.Bitmap($bounds.Width, $bounds.Height)
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
+            $bmp.Save("$PWD/artifacts/windows-evidence/$name.png", [System.Drawing.Imaging.ImageFormat]::Png)
+            $g.Dispose(); $bmp.Dispose()
+          }
+          [Microsoft.VisualBasic.Interaction]::AppActivate($app.Id)
+          Save-Shot "01-home"
+          [System.Windows.Forms.SendKeys]::SendWait("{TAB}{TAB}{TAB}{ENTER}")
+          Start-Sleep -Seconds 2
+          Save-Shot "02-devices"
+          [System.Windows.Forms.SendKeys]::SendWait("{TAB}{TAB}{ENTER}")
+          Start-Sleep -Seconds 2
+          Save-Shot "03-transfers"
+          [System.Windows.Forms.SendKeys]::SendWait("{TAB}{TAB}{ENTER}")
+          Start-Sleep -Seconds 2
+          Save-Shot "04-settings"
+          $ffmpeg = (Get-Command ffmpeg).Source
+          $record = Start-Process $ffmpeg -ArgumentList @("-y","-f","gdigrab","-framerate","10","-i","desktop","-t","20","-pix_fmt","yuv420p","artifacts/windows-evidence/ShareLink-Windows-UI.mp4") -PassThru -WindowStyle Hidden
+          [Microsoft.VisualBasic.Interaction]::AppActivate($app.Id)
+          [System.Windows.Forms.SendKeys]::SendWait("{TAB}{ENTER}")
+          Start-Sleep -Seconds 3
+          [System.Windows.Forms.SendKeys]::SendWait("{TAB}{TAB}{ENTER}")
+          Start-Sleep -Seconds 3
+          [System.Windows.Forms.SendKeys]::SendWait("{TAB}{TAB}{TAB}{ENTER}")
+          Wait-Process -Id $record.Id -Timeout 30 -ErrorAction SilentlyContinue
+          if ($app.HasExited) { throw "ShareLink exited during UI smoke test." }
+          Stop-Process -Id $app.Id -Force
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ShareLink-Windows-UI-Evidence
+          path: artifacts/windows-evidence/
+          if-no-files-found: warn
+          retention-days: 30
+
+  macos-ui:
+    name: macOS SwiftUI smoke test
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen and click automation
+        run: brew install xcodegen cliclick
+      - name: Build macOS app
+        working-directory: macos/ShareLink.macOS
+        run: |
+          xcodegen generate
+          xcodebuild -project ShareLink.xcodeproj -scheme ShareLink -configuration Debug -sdk macosx -destination 'generic/platform=macOS' -derivedDataPath "$GITHUB_WORKSPACE/artifacts/macos" build CODE_SIGNING_ALLOWED=NO
+      - name: Launch, click tabs, capture screenshots and screen recording
+        run: |
+          mkdir -p artifacts/macos-evidence
+          APP="$GITHUB_WORKSPACE/artifacts/macos/Build/Products/Debug/ShareLink.app"
+          test -d "$APP"
+          open "$APP"
+          sleep 8
+          screencapture -x artifacts/macos-evidence/01-home.png
+          cliclick c:170,150
+          sleep 2
+          screencapture -x artifacts/macos-evidence/02-devices.png
+          cliclick c:280,150
+          sleep 2
+          screencapture -x artifacts/macos-evidence/03-activity.png
+          cliclick c:390,150
+          sleep 2
+          screencapture -x artifacts/macos-evidence/04-settings.png
+          (sleep 2; cliclick c:170,150; sleep 2; cliclick c:280,150; sleep 2; cliclick c:390,150) &
+          screencapture -v 15 artifacts/macos-evidence/ShareLink-macOS-UI.mov || true
+          pgrep -f 'ShareLink.app/Contents/MacOS/ShareLink' >/dev/null
+          pkill -f 'ShareLink.app/Contents/MacOS/ShareLink' || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ShareLink-macOS-UI-Evidence
+          path: artifacts/macos-evidence/
+          if-no-files-found: warn
+          retention-days: 30
+
+  ios-simulator-ui:
+    name: iOS Simulator UI smoke test
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen and idb
+        run: |
+          brew install xcodegen
+          brew tap facebook/fb
+          brew install idb-companion
+          python3 -m pip install --user fb-idb
+          echo "$HOME/Library/Python/3.*/bin" >> "$GITHUB_PATH"
+      - name: Build iOS Simulator app
+        working-directory: ios/ShareLink.iOS
+        run: |
+          xcodegen generate
+          xcodebuild -project ShareLink.xcodeproj -scheme ShareLink -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$GITHUB_WORKSPACE/artifacts/ios" build CODE_SIGNING_ALLOWED=NO
+      - name: Boot simulator, tap tabs, capture screenshots and video
+        run: |
+          mkdir -p artifacts/ios-evidence
+          DEVICE_ID="$(xcrun simctl list devices available | awk -F '[()]' '/iPhone/ {print $2; exit}')"
+          test -n "$DEVICE_ID"
+          xcrun simctl boot "$DEVICE_ID" || true
+          xcrun simctl bootstatus "$DEVICE_ID" -b
+          APP="$GITHUB_WORKSPACE/artifacts/ios/Build/Products/Debug-iphonesimulator/ShareLink.app"
+          xcrun simctl install "$DEVICE_ID" "$APP"
+          xcrun simctl launch "$DEVICE_ID" app.sharelink.ios
+          sleep 8
+          xcrun simctl io "$DEVICE_ID" screenshot artifacts/ios-evidence/01-home.png
+          idb ui tap --udid "$DEVICE_ID" 75 115
+          sleep 2
+          xcrun simctl io "$DEVICE_ID" screenshot artifacts/ios-evidence/02-devices.png
+          idb ui tap --udid "$DEVICE_ID" 205 115
+          sleep 2
+          xcrun simctl io "$DEVICE_ID" screenshot artifacts/ios-evidence/03-activity.png
+          idb ui tap --udid "$DEVICE_ID" 315 115
+          sleep 2
+          xcrun simctl io "$DEVICE_ID" screenshot artifacts/ios-evidence/04-settings.png
+          xcrun simctl io "$DEVICE_ID" recordVideo artifacts/ios-evidence/ShareLink-iOS-UI.mp4 &
+          VIDEO_PID=$!
+          idb ui tap --udid "$DEVICE_ID" 75 115
+          sleep 2
+          idb ui tap --udid "$DEVICE_ID" 205 115
+          sleep 2
+          idb ui tap --udid "$DEVICE_ID" 315 115
+          sleep 5
+          kill -INT "$VIDEO_PID" || true
+          wait "$VIDEO_PID" || true
+          xcrun simctl spawn "$DEVICE_ID" launchctl list | grep -q 'app.sharelink.ios'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ShareLink-iOS-UI-Evidence
+          path: artifacts/ios-evidence/
+          if-no-files-found: warn
+          retention-days: 30
