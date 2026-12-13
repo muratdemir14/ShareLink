@@ -343,7 +343,7 @@ class LanTransferEngine(
         while (line.length <= 16 * 1024) {
             val value = input.read()
             if (value < 0) return if (line.isEmpty()) null else line.toString()
-            if (value == 10) return line.toString().trimEnd('\\r')
+            if (value == 10) return line.toString().trimEnd('\r')
             line.append(value.toChar())
         }
         throw IllegalStateException("HTTP header line is too long")
