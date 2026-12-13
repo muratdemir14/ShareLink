@@ -8,15 +8,16 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.material.Text
-import androidx.compose.ui.window.Dialog
 
 private val Blue = Color(0xFF1A73E8)
 private val Ink = Color(0xFF172033)
@@ -34,7 +35,6 @@ class MainActivity : ComponentActivity() {
 private fun ShareLinkApp() {
     var tab by remember { mutableStateOf("Home") }
     var visible by remember { mutableStateOf(false) }
-    var showVisibilityDialog by remember { mutableStateOf(false) }
     val tabs = listOf("Home", "Devices", "Activity", "Settings")
     Column(Modifier.fillMaxSize().background(Surface)) {
         Row(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 22.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -89,6 +89,17 @@ private fun ShareLinkApp() {
             }
         }
     }
+}
+
+@Composable
+private fun Text(
+    value: String,
+    color: Color = Ink,
+    fontSize: TextUnit = 14.sp,
+    fontWeight: FontWeight? = null,
+    lineHeight: TextUnit = TextUnit.Unspecified
+) {
+    BasicText(value, style = TextStyle(color = color, fontSize = fontSize, fontWeight = fontWeight, lineHeight = lineHeight))
 }
 
 @Composable
