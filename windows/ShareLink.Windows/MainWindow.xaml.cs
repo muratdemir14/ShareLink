@@ -11,11 +11,13 @@ public partial class MainWindow : Window
     private readonly ObservableCollection<DiscoveredDevice> _devices = new();
     private LanTransferServer? _transferServer;
     private string[] _selectedFiles = [];
+    private readonly ObservableCollection<string> _history = new();
 
     public MainWindow()
     {
         InitializeComponent();
         DevicePicker.ItemsSource = _devices;
+        TransferHistory.ItemsSource = _history;
         _discovery.DevicesChanged += devices => Dispatcher.Invoke(() =>
         {
             _devices.Clear();
@@ -112,6 +114,8 @@ public partial class MainWindow : Window
                     return;
                 }
             }
+            foreach (string file in _selectedFiles) _history.Insert(0, $"Sent · {Path.GetFileName(file)}");
+            EmptyHistory.Visibility = Visibility.Collapsed;
             MessageBox.Show(this, "All selected files were transferred successfully.",
                 "ShareLink", MessageBoxButton.OK, MessageBoxImage.Information);
         }
@@ -142,7 +146,7 @@ public partial class MainWindow : Window
     private void Transfers_Click(object sender, RoutedEventArgs e)
     {
         PageTitle.Text = "Transfers";
-        PageSubtitle.Text = "Incoming and outgoing LAN transfers.";
+        PageSubtitle.Text = "Incoming and outgoing LAN transfers. Recent completed transfers are shown below.";
     }
 
     private void Settings_Click(object sender, RoutedEventArgs e)
