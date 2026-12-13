@@ -13,7 +13,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -79,15 +82,15 @@ class MainActivity : ComponentActivity() {
             onError = { message -> runOnUiThread { status = message } }
         )
         setContent {
-            MaterialTheme {
+            {
                 var tab by remember { mutableStateOf("Home") }
                 Column(Modifier.fillMaxSize().background(Surface).padding(18.dp)) {
-                    Text("ShareLink", fontSize = 25.sp, color = Blue)
-                    Text("1.0.0 · Wi-Fi file sharing", color = Color.Gray)
+                    BasicText("ShareLink", style = TextStyle(fontSize = 25.sp, color = Blue, fontWeight = FontWeight.Bold))
+                    BasicText("1.0.0 · Wi-Fi file sharing", style = TextStyle(color = Color.Gray))
                     Spacer(Modifier.height(16.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf("Home","Devices","Activity").forEach { label ->
-                            Button(onClick = { tab = label }) { Text(label) }
+                            Box(Modifier.background(if (tab == label) Blue else Color.White, RoundedCornerShape(10.dp)).clickable { tab = label }.padding(horizontal = 13.dp, vertical = 10.dp)) { BasicText(label, style = TextStyle(color = if (tab == label) Color.White else Blue)) }
                         }
                     }
                     Spacer(Modifier.height(16.dp))
@@ -95,12 +98,10 @@ class MainActivity : ComponentActivity() {
                         "Home" -> {
                             Text("Send files directly over your local network.")
                             Spacer(Modifier.height(12.dp))
-                            Button(onClick = { visible = !visible; if (visible) engine.startVisibility() else engine.stopVisibility() }) {
-                                Text(if (visible) "Stop visibility" else "Become visible")
-                            }
+                            Box(Modifier.background(Blue, RoundedCornerShape(12.dp)).clickable { visible = !visible; if (visible) engine.startVisibility() else engine.stopVisibility() }.padding(14.dp)) { BasicText(if (visible) "Stop visibility" else "Become visible", style = TextStyle(color = Color.White)) }
                             Text(if (visible) "Visible to nearby devices" else "Hidden")
                             Text(status)
-                            Button(onClick = { tab = "Devices" }) { Text("Choose a device") }
+                            Box(Modifier.background(Color.White, RoundedCornerShape(12.dp)).clickable { tab = "Devices" }.padding(14.dp)) { BasicText("Choose a device", style = TextStyle(color = Blue)) }
                         }
                         "Devices" -> {
                             Text("Nearby devices")
@@ -112,9 +113,9 @@ class MainActivity : ComponentActivity() {
                                         picker.launch(arrayOf("*/*"))
                                     }) {
                                         Column(Modifier.padding(14.dp)) {
-                                            Text(device.name, color = Blue)
-                                            Text("${device.kind} · ${device.address.hostAddress}")
-                                            Text("Tap to choose files")
+                                            BasicText(device.name, style = TextStyle(color = Blue, fontWeight = FontWeight.Bold))
+                                            BasicText("${device.kind} · ${device.address.hostAddress}")
+                                            BasicText("Tap to choose files")
                                         }
                                     }
                                 }
@@ -123,7 +124,7 @@ class MainActivity : ComponentActivity() {
                         }
                         else -> {
                             Text("Transfer activity")
-                            LazyColumn { items(history) { Text(it, Modifier.padding(vertical = 8.dp)) } }
+                            LazyColumn { items(history) { BasicText(it, Modifier.padding(vertical = 8.dp)) } }
                             if (history.isEmpty()) Text("Completed transfers will appear here.")
                         }
                     }
