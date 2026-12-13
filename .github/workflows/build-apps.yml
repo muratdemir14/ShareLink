@@ -23,61 +23,15 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-      - name: Enforce AndroidX Gradle property
+      - name: Enable AndroidX
         shell: bash
         run: |
-          grep -q '^android.useAndroidX=true
-
-  windows:
-    name: Windows app build
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: "8.0.x"
-      - name: Build Windows app
-        run: dotnet build windows/ShareLink.Windows/ShareLink.Windows.csproj --configuration Release
-
-  apple-source-check:
-    name: Validate Apple source files
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Check Swift source files
-        run: |
-          test -s ios/ShareLink.iOS/ShareLinkApp.swift
-          test -s macos/ShareLink.macOS/ShareLinkApp.swift
-          swiftc -frontend -parse ios/ShareLink.iOS/ShareLinkApp.swift
-          swiftc -frontend -parse macos/ShareLink.macOS/ShareLinkApp.swift
- gradle.properties || echo 'android.useAndroidX=true' >> gradle.properties
-          grep -q '^android.useAndroidX=true
-
-  windows:
-    name: Windows app build
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: "8.0.x"
-      - name: Build Windows app
-        run: dotnet build windows/ShareLink.Windows/ShareLink.Windows.csproj --configuration Release
-
-  apple-source-check:
-    name: Validate Apple source files
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Check Swift source files
-        run: |
-          test -s ios/ShareLink.iOS/ShareLinkApp.swift
-          test -s macos/ShareLink.macOS/ShareLinkApp.swift
-          swiftc -frontend -parse ios/ShareLink.iOS/ShareLinkApp.swift
-          swiftc -frontend -parse macos/ShareLink.macOS/ShareLinkApp.swift
- gradle.properties
+          touch gradle.properties
+          if ! grep -q '^android\\.useAndroidX=true$' gradle.properties; then
+            echo 'android.useAndroidX=true' >> gradle.properties
+          fi
       - name: Build Android app
-        run: gradle --no-daemon --no-configuration-cache -Pandroid.useAndroidX=true :android:ShareLink.Android:assembleDebug
+        run: gradle --no-daemon --no-configuration-cache :android:ShareLink.Android:assembleDebug
 
   windows:
     name: Windows app build
