@@ -2,6 +2,7 @@ using Microsoft.Win32;
 using System.IO;
 using System.Diagnostics;
 using System.Collections.ObjectModel;
+using System.Text.Json;
 using System.Windows;
 using ShareLink.Windows.Transfer;
 
@@ -20,6 +21,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         DevicePicker.ItemsSource = _devices;
         TransferHistory.ItemsSource = _history;
+        LoadHistory();
         Closed += async (_, _) => await StopSharingAsync();
     }
 
@@ -60,7 +62,7 @@ public partial class MainWindow : Window
         });
         _engine.TransferCompleted += (file, name) => Dispatcher.Invoke(() =>
         {
-            _history.Insert(0, $"Received · {name}");
+            AddHistory($"Received · {name}");
             EmptyHistory.Visibility = Visibility.Collapsed;
             TransferStatus.Text = $"Received · {name}";
             MessageBox.Show(this, $"Received {name}.\nSaved to: {file}",
@@ -147,7 +149,7 @@ public partial class MainWindow : Window
                     return;
                 }
                 completedBytes += fileLength;
-                _history.Insert(0, $"Sent · {Path.GetFileName(file)} · {FormatBytes(fileLength)}");
+                AddHistory($"Sent · {Path.GetFileName(file)} · {FormatBytes(fileLength)}");
                 EmptyHistory.Visibility = Visibility.Collapsed;
             }
             TransferProgress.Value = 100;
@@ -171,6 +173,36 @@ public partial class MainWindow : Window
             _sendCancellation?.Dispose();
             _sendCancellation = null;
         }
+    }
+
+    private string HistoryFilePath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "ShareLink", "activity.json");
+
+    private void LoadHistory()
+    {
+        try
+        {
+            if (!File.Exists(HistoryFilePath)) return;
+            var entries = JsonSerializer.Deserialize<List<string>>(File.ReadAllText(HistoryFilePath)) ?? [];
+            foreach (var entry in entries.Take(100)) _history.Add(entry);
+            EmptyHistory.Visibility = _history.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+        catch { /* A damaged history file must not prevent the app from starting. */ }
+    }
+
+    private void AddHistory(string entry)
+    {
+        _history.Insert(0, entry);
+        while (_history.Count > 100) _history.RemoveAt(_history.Count - 1);
+        EmptyHistory.Visibility = Visibility.Collapsed;
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(HistoryFilePath)!);
+            File.WriteAllText(HistoryFilePath, JsonSerializer.Serialize(_history));
+        }
+        catch (IOException) { /* Transfer completion must not depend on history storage. */ }
+        catch (UnauthorizedAccessException) { }
     }
 
     private void SendFilesButtonState(bool sending)
