@@ -54,29 +54,52 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-  apple-source:
-    name: Validate and package Apple source
+  ios:
+    name: Build iOS app with Xcode
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Check Swift source files
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate Xcode project
+        working-directory: ios/ShareLink.iOS
+        run: xcodegen generate
+      - name: Build iOS Simulator app
+        working-directory: ios/ShareLink.iOS
+        run: xcodebuild -project ShareLink.xcodeproj -scheme ShareLink -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath ../../artifacts/ios build CODE_SIGNING_ALLOWED=NO
+      - name: Package iOS Simulator app
         run: |
-          test -s ios/ShareLink.iOS/ShareLinkApp.swift
-          test -s macos/ShareLink.macOS/ShareLinkApp.swift
-          swiftc -frontend -parse ios/ShareLink.iOS/ShareLinkApp.swift
-          swiftc -frontend -parse macos/ShareLink.macOS/ShareLinkApp.swift
-      - name: Package Apple source files
-        run: |
-          mkdir -p artifacts/apple/ios artifacts/apple/macos
-          cp ios/ShareLink.iOS/ShareLinkApp.swift artifacts/apple/ios/
-          cp macos/ShareLink.macOS/ShareLinkApp.swift artifacts/apple/macos/
-          cp LICENSE artifacts/apple/ 2>/dev/null || true
-          cd artifacts/apple
-          zip -r ../../ShareLink-Apple-Source-1.0.0.zip .
-      - name: Upload Apple source bundle
-        uses: actions/upload-artifact@v4
+          mkdir -p artifacts/packages
+          cd artifacts/ios/Build/Products/Release-iphonesimulator
+          ditto -c -k --sequesterRsrc --keepParent ShareLink.app "$GITHUB_WORKSPACE/artifacts/packages/ShareLink-iOS-1.0.0-Simulator.zip"
+      - uses: actions/upload-artifact@v4
         with:
-          name: ShareLink-Apple-Source-1.0.0
-          path: ShareLink-Apple-Source-1.0.0.zip
+          name: ShareLink-iOS-1.0.0-Simulator
+          path: artifacts/packages/ShareLink-iOS-1.0.0-Simulator.zip
+          if-no-files-found: error
+          retention-days: 30
+
+  macos:
+    name: Build macOS app with Xcode
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate Xcode project
+        working-directory: macos/ShareLink.macOS
+        run: xcodegen generate
+      - name: Build macOS app
+        working-directory: macos/ShareLink.macOS
+        run: xcodebuild -project ShareLink.xcodeproj -scheme ShareLink -configuration Release -sdk macosx -destination 'generic/platform=macOS' -derivedDataPath ../../artifacts/macos build CODE_SIGNING_ALLOWED=NO
+      - name: Package macOS app
+        run: |
+          mkdir -p artifacts/packages
+          cd artifacts/macos/Build/Products/Release
+          ditto -c -k --sequesterRsrc --keepParent ShareLink.app "$GITHUB_WORKSPACE/artifacts/packages/ShareLink-macOS-1.0.0.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ShareLink-macOS-1.0.0
+          path: artifacts/packages/ShareLink-macOS-1.0.0.zip
           if-no-files-found: error
           retention-days: 30
