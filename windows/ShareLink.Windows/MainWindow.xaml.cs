@@ -39,7 +39,7 @@ public partial class MainWindow : Window
     private void ChooseFiles_Click(object sender, RoutedEventArgs e)
     {
         var dialog = new Forms.OpenFileDialog { Title = "Choose files to send", Multiselect = true, CheckFileExists = true };
-        if (dialog.ShowDialog(this) == true)
+        if (dialog.ShowDialog() == Forms.DialogResult.OK)
         {
             _selectedFiles = dialog.FileNames;
             SelectedFiles.Text = string.Join(Environment.NewLine, _selectedFiles.Select(Path.GetFileName));
