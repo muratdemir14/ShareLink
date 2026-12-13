@@ -65,8 +65,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        history.addAll(getSharedPreferences("sharelink_activity", MODE_PRIVATE).getString("items", "")
-            .split("\n").filter { it.isNotBlank() })
+        val savedActivity = getSharedPreferences("sharelink_activity", MODE_PRIVATE)
+            .getString("items", "") ?: ""
+        history.addAll(savedActivity.split("\n").filter { it.isNotBlank() })
         engine = LanTransferEngine(
             applicationContext,
             onDevice = { device -> runOnUiThread {
