@@ -3,6 +3,7 @@ using System.IO;
 using System.Diagnostics;
 using System.Collections.ObjectModel;
 using System.Text.Json;
+using Forms = System.Windows.Forms;
 using System.Windows;
 using ShareLink.Windows.Transfer;
 
@@ -15,6 +16,7 @@ public partial class MainWindow : Window
     private readonly ObservableCollection<LanTransferEngine.NearbyDevice> _devices = new();
     private string[] _selectedFiles = [];
     private readonly ObservableCollection<string> _history = new();
+    private Forms.NotifyIcon? _trayNotification;
 
     public MainWindow()
     {
@@ -22,7 +24,8 @@ public partial class MainWindow : Window
         DevicePicker.ItemsSource = _devices;
         TransferHistory.ItemsSource = _history;
         LoadHistory();
-        Closed += async (_, _) => await StopSharingAsync();
+        InitializeNotifications();
+        Closed += async (_, _) => { await StopSharingAsync(); _trayNotification?.Dispose(); };
     }
 
     private void ChooseFiles_Click(object sender, RoutedEventArgs e)
@@ -63,6 +66,7 @@ public partial class MainWindow : Window
         _engine.TransferCompleted += (file, name) => Dispatcher.Invoke(() =>
         {
             AddHistory($"Received · {name}");
+            ShowNotification("File received", name);
             EmptyHistory.Visibility = Visibility.Collapsed;
             TransferStatus.Text = $"Received · {name}";
             MessageBox.Show(this, $"Received {name}.\nSaved to: {file}",
@@ -150,6 +154,7 @@ public partial class MainWindow : Window
                 }
                 completedBytes += fileLength;
                 AddHistory($"Sent · {Path.GetFileName(file)} · {FormatBytes(fileLength)}");
+                ShowNotification("File sent", Path.GetFileName(file));
                 EmptyHistory.Visibility = Visibility.Collapsed;
             }
             TransferProgress.Value = 100;
@@ -173,6 +178,33 @@ public partial class MainWindow : Window
             _sendCancellation?.Dispose();
             _sendCancellation = null;
         }
+    }
+
+    private void InitializeNotifications()
+    {
+        try
+        {
+            _trayNotification = new Forms.NotifyIcon
+            {
+                Icon = System.Drawing.SystemIcons.Application,
+                Visible = true,
+                Text = "ShareLink"
+            };
+        }
+        catch { _trayNotification = null; }
+    }
+
+    private void ShowNotification(string title, string message)
+    {
+        try
+        {
+            if (_trayNotification is null) return;
+            _trayNotification.BalloonTipTitle = title;
+            _trayNotification.BalloonTipText = message;
+            _trayNotification.BalloonTipIcon = Forms.ToolTipIcon.Info;
+            _trayNotification.ShowBalloonTip(5000);
+        }
+        catch { /* Notification delivery must not interrupt a transfer. */ }
     }
 
     private string HistoryFilePath => Path.Combine(
