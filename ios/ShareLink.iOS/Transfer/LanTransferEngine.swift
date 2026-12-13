@@ -28,6 +28,44 @@ final class LanTransferEngine: ObservableObject {
     private let port: NWEndpoint.Port = 45873
     private let beaconPort: NWEndpoint.Port = 45872
 
+
+    func sendFile(_ file: URL, to device: NearbyDevice) async throws {
+        let accessing = file.startAccessingSecurityScopedResource()
+        defer { if accessing { file.stopAccessingSecurityScopedResource() } }
+        let data = try Data(contentsOf:file, options:.mappedIfSafe)
+        let digest = SHA256.hash(data:data).map { String(format:"%02x",$0) }.joined()
+        let base = URL(string:"http://\\(device.host):\\(device.port.rawValue)")!
+        var request = URLRequest(url:base.appendingPathComponent("/v1/offers"))
+        request.httpMethod = "POST"
+        request.setValue("application/json",forHTTPHeaderField:"Content-Type")
+        request.httpBody = try JSONSerialization.data(withJSONObject:[
+            "senderName":Host.current().localizedName ?? "Apple device",
+            "fileName":file.lastPathComponent,"size":data.count,"sha256":digest,
+            "mimeType":"application/octet-stream"
+        ])
+        let (offerData,offerResponse) = try await URLSession.shared.data(for:request)
+        guard (offerResponse as? HTTPURLResponse)?.statusCode == 202,
+              let offer = try JSONSerialization.jsonObject(with:offerData) as? [String:Any],
+              let offerId = offer["offerId"] as? String else { throw URLError(.badServerResponse) }
+        var accepted = false
+        for _ in 0..<60 {
+            try await Task.sleep(for:.seconds(1))
+            let (stateData,_) = try await URLSession.shared.data(from:base.appendingPathComponent("/v1/offers/\\(offerId)"))
+            let state = (try JSONSerialization.jsonObject(with:stateData) as? [String:Any])?["state"] as? String
+            if state == "accepted" { accepted = true; break }
+            if state == "rejected" || state == "expired" { throw URLError(.userCancelledAuthentication) }
+        }
+        guard accepted else { throw URLError(.timedOut) }
+        var upload = URLRequest(url:base.appendingPathComponent("/v1/offers/\\(offerId)/content"))
+        upload.httpMethod = "PUT"
+        upload.setValue("application/octet-stream",forHTTPHeaderField:"Content-Type")
+        upload.setValue(String(data.count),forHTTPHeaderField:"Content-Length")
+        upload.httpBody = data
+        let (_,response) = try await URLSession.shared.data(for:upload)
+        guard (response as? HTTPURLResponse)?.statusCode == 201 else { throw URLError(.cannotWriteToFile) }
+        DispatchQueue.main.async { self.lastError = nil }
+    }
+
     func startVisibility() {
         guard !visible else { return }
         visible = true
