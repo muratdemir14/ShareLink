@@ -146,6 +146,8 @@ struct ShareLinkRootView: View {
     }
 
     private func sendTransferNotification(_ entry: String) {
+        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ["sharelink-progress"])
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["sharelink-progress"])
         let content = UNMutableNotificationContent()
         content.title = entry.hasPrefix("Received") ? "File received" : "File sent"
         content.body = entry
