@@ -56,31 +56,6 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-  ios:
-    name: Build iOS app with Xcode
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install XcodeGen
-        run: brew install xcodegen
-      - name: Generate Xcode project
-        working-directory: ios/ShareLink.iOS
-        run: xcodegen generate
-      - name: Build iOS Simulator app
-        working-directory: ios/ShareLink.iOS
-        run: xcodebuild -project ShareLink.xcodeproj -scheme ShareLink -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath ../../artifacts/ios build CODE_SIGNING_ALLOWED=NO
-      - name: Package iOS Simulator app
-        run: |
-          mkdir -p artifacts/packages
-          cd artifacts/ios/Build/Products/Release-iphonesimulator
-          ditto -c -k --sequesterRsrc --keepParent ShareLink.app "$GITHUB_WORKSPACE/artifacts/packages/ShareLink-iOS-1.0.0-Simulator.zip"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ShareLink-iOS-1.0.0-Simulator
-          path: artifacts/packages/ShareLink-iOS-1.0.0-Simulator.zip
-          if-no-files-found: error
-          retention-days: 30
-
   macos:
     name: Build macOS app with Xcode
     runs-on: macos-latest
