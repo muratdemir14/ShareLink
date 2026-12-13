@@ -69,14 +69,17 @@ jobs:
       - name: Build macOS app
         working-directory: macos/ShareLink.macOS
         run: xcodebuild -project ShareLink.xcodeproj -scheme ShareLink -configuration Release -sdk macosx -destination 'generic/platform=macOS' -derivedDataPath ../../artifacts/macos build CODE_SIGNING_ALLOWED=NO
-      - name: Package macOS app
+      - name: Package macOS app bundle and disk image
         run: |
-          mkdir -p artifacts/packages
-          cd artifacts/macos/Build/Products/Release
-          ditto -c -k --sequesterRsrc --keepParent ShareLink.app "$GITHUB_WORKSPACE/artifacts/packages/ShareLink-macOS-1.0.0.zip"
+          mkdir -p artifacts/packages artifacts/dmg
+          ditto -c -k --sequesterRsrc --keepParent artifacts/macos/Build/Products/Release/ShareLink.app artifacts/packages/ShareLink-macOS-1.0.0.app.zip
+          cp -R artifacts/macos/Build/Products/Release/ShareLink.app artifacts/dmg/
+          hdiutil create -volname "ShareLink" -srcfolder artifacts/dmg -ov -format UDZO artifacts/packages/ShareLink-macOS-1.0.0.dmg
       - uses: actions/upload-artifact@v4
         with:
-          name: ShareLink-macOS-1.0.0
-          path: artifacts/packages/ShareLink-macOS-1.0.0.zip
+          name: ShareLink-macOS-1.0.0-Installers
+          path: |
+            artifacts/packages/ShareLink-macOS-1.0.0.app.zip
+            artifacts/packages/ShareLink-macOS-1.0.0.dmg
           if-no-files-found: error
           retention-days: 30
