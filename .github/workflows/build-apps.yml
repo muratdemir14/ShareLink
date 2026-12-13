@@ -24,6 +24,8 @@ jobs:
         with:
           gradle-version: "8.9"
       - name: Build Android APK
+        env:
+          ORG_GRADLE_PROJECT_android.useAndroidX: "true"
         run: gradle --no-daemon --no-configuration-cache -Pandroid.useAndroidX=true :android:ShareLink.Android:assembleDebug
       - name: Upload Android APK
         uses: actions/upload-artifact@v4
