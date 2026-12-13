@@ -20,6 +20,7 @@ struct ShareLinkRootView: View {
     @State private var showPicker = false
     @State private var selectedDevice: LanTransferEngine.NearbyDevice?
     @State private var transferStatus = "Ready"
+    @State private var activity: [String] = UserDefaults.standard.stringArray(forKey: "sharelink.activity") ?? []
     private let blue = Color(red: 0.10, green: 0.45, blue: 0.91)
     private let tabs = ["Home", "Devices", "Activity", "Settings"]
 
@@ -78,8 +79,8 @@ struct ShareLinkRootView: View {
                                 }
                             }.padding(12).background(.white, in: RoundedRectangle(cornerRadius: 14))
                         }
-                        ForEach(engine.completedFiles, id: \.absoluteString) { file in
-                            info(file.lastPathComponent, "Received successfully", "checkmark.circle")
+                        ForEach(Array(activity.enumerated()), id: \.offset) { _, entry in
+                            info(entry, "Transfer activity", "checkmark.circle")
                         }
                         if engine.offers.isEmpty && engine.completedFiles.isEmpty {
                             info("No transfers yet", "Incoming requests and received files appear here.", "arrow.left.arrow.right")
@@ -98,14 +99,24 @@ struct ShareLinkRootView: View {
             case .success(let urls):
                 for url in urls {
                     Task {
-                        do { try await engine.sendFile(url, to: device); await MainActor.run { transferStatus = "Sent · \(url.lastPathComponent)" } }
+                        do { try await engine.sendFile(url, to: device); await MainActor.run { transferStatus = "Sent · \(url.lastPathComponent)"; recordActivity("Sent · \(url.lastPathComponent)") } }
                         catch { await MainActor.run { transferStatus = "Failed · \(error.localizedDescription)" } }
                     }
                 }
             case .failure(let error): transferStatus = error.localizedDescription
             }
         }
+        .onChange(of: engine.completedFiles.count) { oldCount, newCount in
+            guard newCount > oldCount, let file = engine.completedFiles.last else { return }
+            recordActivity("Received · \(file.lastPathComponent)")
+        }
         .background(Color(red: 0.96, green: 0.97, blue: 0.99))
+    }
+
+    private func recordActivity(_ entry: String) {
+        activity.insert(entry, at: 0)
+        if activity.count > 100 { activity = Array(activity.prefix(100)) }
+        UserDefaults.standard.set(activity, forKey: "sharelink.activity")
     }
 
     private func actionCard(_ title: String, _ detail: String, _ symbol: String, action: @escaping () -> Void) -> some View {
