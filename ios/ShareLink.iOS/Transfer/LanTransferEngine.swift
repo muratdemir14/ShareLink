@@ -50,7 +50,7 @@ final class LanTransferEngine: ObservableObject {
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField:"Content-Type")
         request.httpBody = try JSONSerialization.data(withJSONObject:[
-            "senderName":Host.current().localizedName ?? "Apple device",
+            "senderName":ProcessInfo.processInfo.hostName,
             "fileName":file.lastPathComponent,"size":size,"sha256":digest,
             "mimeType":"application/octet-stream"
         ])
@@ -130,7 +130,13 @@ final class LanTransferEngine: ObservableObject {
                           let name = object["name"] as? String,
                           let kind = object["kind"] as? String,
                           let portNumber = object["port"] as? UInt16 else { return }
-                    let device = NearbyDevice(id:id,name:name,kind:kind,host:connection.endpoint.host ?? .ipv4(.any),port:NWEndpoint.Port(rawValue:portNumber) ?? self.port)
+                    let discoveredHost: NWEndpoint.Host
+                    if case let .hostPort(host, _) = connection.endpoint {
+                        discoveredHost = host
+                    } else {
+                        discoveredHost = .ipv4(.any)
+                    }
+                    let device = NearbyDevice(id:id,name:name,kind:kind,host:discoveredHost,port:NWEndpoint.Port(rawValue:portNumber) ?? self.port)
                     DispatchQueue.main.async {
                         self.devices.removeAll { $0.id == id }
                         self.devices.append(device)
@@ -150,7 +156,7 @@ final class LanTransferEngine: ObservableObject {
         connection.stateUpdateHandler = { [weak self] state in
             guard case .ready = state, let self else { return }
             let payload: [String: Any] = ["protocol":"sharelink/1","id":self.deviceId,
-                "name":Host.current().localizedName ?? "Apple device","kind":Self.platformKind,
+                "name":ProcessInfo.processInfo.hostName,"kind":Self.platformKind,
                 "port":45873,"expiresIn":6]
             guard let data = try? JSONSerialization.data(withJSONObject: payload) else { return }
             connection.send(content:data,completion:.contentProcessed { _ in
@@ -197,7 +203,7 @@ final class LanTransferEngine: ObservableObject {
 
     private func route(_ connection: NWConnection, method: String, path: String, body: Data, content: Data) {
         if method == "GET" && path == "/v1/info" {
-            reply(connection,200,["protocol":"sharelink/1","id":deviceId,"name":Host.current().localizedName ?? "Apple device","kind":Self.platformKind,"version":"1.0.0"])
+            reply(connection,200,["protocol":"sharelink/1","id":deviceId,"name":ProcessInfo.processInfo.hostName,"kind":Self.platformKind,"version":"1.0.0"])
         } else if method == "POST" && path == "/v1/offers" {
             guard let j = try? JSONSerialization.jsonObject(with:body) as? [String:Any],
                   let name = j["fileName"] as? String, let size = j["size"] as? Int64,
