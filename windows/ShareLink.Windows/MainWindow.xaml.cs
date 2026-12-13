@@ -1,10 +1,10 @@
-using Microsoft.Win32;
 using System.IO;
 using System.Diagnostics;
 using System.Collections.ObjectModel;
 using System.Text.Json;
 using Forms = System.Windows.Forms;
 using System.Windows;
+using WpfMessageBox = System.Windows.MessageBox;
 using ShareLink.Windows.Transfer;
 
 namespace ShareLink.Windows;
@@ -38,7 +38,7 @@ public partial class MainWindow : Window
 
     private void ChooseFiles_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new OpenFileDialog { Title = "Choose files to send", Multiselect = true, CheckFileExists = true };
+        var dialog = new Forms.OpenFileDialog { Title = "Choose files to send", Multiselect = true, CheckFileExists = true };
         if (dialog.ShowDialog(this) == true)
         {
             _selectedFiles = dialog.FileNames;
@@ -66,7 +66,7 @@ public partial class MainWindow : Window
         });
         _engine.OfferReceived += offer => Dispatcher.InvokeAsync(() =>
         {
-            var answer = MessageBox.Show(this,
+            var answer = WpfMessageBox.Show(this,
                 $"{offer.SenderName} wants to send {offer.FileName} ({FormatBytes(offer.Size)}).\n\nAccept this file?",
                 "Incoming ShareLink transfer", MessageBoxButton.YesNo, MessageBoxImage.Question);
             _engine?.DecideOffer(offer.Id, answer == MessageBoxResult.Yes);
@@ -77,7 +77,7 @@ public partial class MainWindow : Window
             ShowNotification("File received", name);
             EmptyHistory.Visibility = Visibility.Collapsed;
             TransferStatus.Text = $"Received · {name}";
-            MessageBox.Show(this, $"Received {name}.\nSaved to: {file}",
+            WpfMessageBox.Show(this, $"Received {name}.\nSaved to: {file}",
                 "ShareLink transfer complete", MessageBoxButton.OK, MessageBoxImage.Information);
         });
         _engine.Error += message => Dispatcher.Invoke(() => TransferStatus.Text = $"Network: {message}");
@@ -92,7 +92,7 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             await StopSharingAsync();
-            MessageBox.Show(this, ex.Message, "Could not enable visibility", MessageBoxButton.OK, MessageBoxImage.Error);
+            WpfMessageBox.Show(this, ex.Message, "Could not enable visibility", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
@@ -122,12 +122,12 @@ public partial class MainWindow : Window
     {
         if (_selectedFiles.Length == 0)
         {
-            MessageBox.Show(this, "Choose at least one file first.", "ShareLink", MessageBoxButton.OK, MessageBoxImage.Information);
+            WpfMessageBox.Show(this, "Choose at least one file first.", "ShareLink", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
         if (DevicePicker.SelectedItem is not LanTransferEngine.NearbyDevice device)
         {
-            MessageBox.Show(this, "Choose a nearby device first.", "ShareLink", MessageBoxButton.OK, MessageBoxImage.Information);
+            WpfMessageBox.Show(this, "Choose a nearby device first.", "ShareLink", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
@@ -162,7 +162,7 @@ public partial class MainWindow : Window
                 if (!sent)
                 {
                     TransferStatus.Text = $"Rejected or expired · {Path.GetFileName(file)}";
-                    MessageBox.Show(this, $"{Path.GetFileName(file)} was rejected, expired, or the transfer failed.",
+                    WpfMessageBox.Show(this, $"{Path.GetFileName(file)} was rejected, expired, or the transfer failed.",
                         "ShareLink", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
@@ -174,7 +174,7 @@ public partial class MainWindow : Window
             }
             TransferProgress.Value = 100;
             TransferStatus.Text = $"Completed · {_selectedFiles.Length} file(s) sent";
-            MessageBox.Show(this, "All selected files were transferred successfully.",
+            WpfMessageBox.Show(this, "All selected files were transferred successfully.",
                 "ShareLink", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (OperationCanceledException)
@@ -184,7 +184,7 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             TransferStatus.Text = $"Transfer failed · {ex.Message}";
-            MessageBox.Show(this, ex.Message, "Transfer failed", MessageBoxButton.OK, MessageBoxImage.Error);
+            WpfMessageBox.Show(this, ex.Message, "Transfer failed", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally
         {
