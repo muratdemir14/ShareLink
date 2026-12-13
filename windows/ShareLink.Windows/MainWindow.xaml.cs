@@ -10,6 +10,7 @@ namespace ShareLink.Windows;
 public partial class MainWindow : Window
 {
     private LanTransferEngine? _engine;
+    private CancellationTokenSource? _sendCancellation;
     private readonly ObservableCollection<LanTransferEngine.NearbyDevice> _devices = new();
     private string[] _selectedFiles = [];
     private readonly ObservableCollection<string> _history = new();
@@ -97,6 +98,12 @@ public partial class MainWindow : Window
         }
     }
 
+    private void CancelTransfer_Click(object sender, RoutedEventArgs e)
+    {
+        _sendCancellation?.Cancel();
+        TransferStatus.Text = "Cancelling transfer…";
+    }
+
     private async void SendFiles_Click(object sender, RoutedEventArgs e)
     {
         if (_selectedFiles.Length == 0)
@@ -113,6 +120,9 @@ public partial class MainWindow : Window
         TransferProgress.Value = 0;
         TransferStatus.Text = "Preparing transfer…";
         SendFilesButtonState(true);
+        _sendCancellation = new CancellationTokenSource();
+        CancelTransferButton.IsEnabled = true;
+        var cancellationToken = _sendCancellation.Token;
         try
         {
             long totalBytes = _selectedFiles.Sum(file => new FileInfo(file).Length);
@@ -128,7 +138,7 @@ public partial class MainWindow : Window
                     var bytesPerSecond = value.Sent / Math.Max(transferClock.Elapsed.TotalSeconds, 0.001);
                     TransferStatus.Text = $"Sending {Path.GetFileName(file)} · {FormatBytes(value.Sent)} / {FormatBytes(value.Total)} · {FormatBytes((long)bytesPerSecond)}/s";
                 });
-                bool sent = await Task.Run(() => _engine?.SendAsync(device, file, progress) ?? Task.FromResult(false));
+                bool sent = await Task.Run(() => _engine?.SendAsync(device, file, progress, cancellationToken) ?? Task.FromResult(false));
                 if (!sent)
                 {
                     TransferStatus.Text = $"Rejected or expired · {Path.GetFileName(file)}";
@@ -145,12 +155,22 @@ public partial class MainWindow : Window
             MessageBox.Show(this, "All selected files were transferred successfully.",
                 "ShareLink", MessageBoxButton.OK, MessageBoxImage.Information);
         }
+        catch (OperationCanceledException)
+        {
+            TransferStatus.Text = "Transfer cancelled";
+        }
         catch (Exception ex)
         {
             TransferStatus.Text = $"Transfer failed · {ex.Message}";
             MessageBox.Show(this, ex.Message, "Transfer failed", MessageBoxButton.OK, MessageBoxImage.Error);
         }
-        finally { SendFilesButtonState(false); }
+        finally
+        {
+            SendFilesButtonState(false);
+            CancelTransferButton.IsEnabled = false;
+            _sendCancellation?.Dispose();
+            _sendCancellation = null;
+        }
     }
 
     private void SendFilesButtonState(bool sending)
