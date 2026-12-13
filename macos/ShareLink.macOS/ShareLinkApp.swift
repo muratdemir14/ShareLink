@@ -13,6 +13,7 @@ struct ShareLinkMacRootView: View {
 
 import SwiftUI
 import UniformTypeIdentifiers
+import UserNotifications
 
 struct ShareLinkRootView: View {
     @StateObject private var engine = LanTransferEngine()
@@ -110,6 +111,7 @@ struct ShareLinkRootView: View {
             guard newCount > 0, let file = engine.completedFiles.last else { return }
             recordActivity("Received · \(file.lastPathComponent)")
         }
+        .onAppear { requestNotificationPermission() }
         .background(Color(red: 0.96, green: 0.97, blue: 0.99))
     }
 
@@ -117,6 +119,20 @@ struct ShareLinkRootView: View {
         activity.insert(entry, at: 0)
         if activity.count > 100 { activity = Array(activity.prefix(100)) }
         UserDefaults.standard.set(activity, forKey: "sharelink.activity")
+        sendTransferNotification(entry)
+    }
+
+    private func requestNotificationPermission() {
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
+    }
+
+    private func sendTransferNotification(_ entry: String) {
+        let content = UNMutableNotificationContent()
+        content.title = entry.hasPrefix("Received") ? "File received" : "File sent"
+        content.body = entry
+        content.sound = .default
+        let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
+        UNUserNotificationCenter.current().add(request)
     }
 
     private func actionCard(_ title: String, _ detail: String, _ symbol: String, action: @escaping () -> Void) -> some View {
