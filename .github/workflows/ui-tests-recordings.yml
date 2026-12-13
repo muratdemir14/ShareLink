@@ -39,7 +39,7 @@ jobs:
           script: |
             mkdir -p artifacts/android
             APK="$(find android/ShareLink.Android/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -print -quit)"
-            test -n "$APK"
+            if [ -z "$APK" ]; then echo "Debug APK was not produced"; exit 1; fi
             adb install "$APK"
             adb shell am force-stop app.sharelink.android || true
             adb shell monkey -p app.sharelink.android 1
