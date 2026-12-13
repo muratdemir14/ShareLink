@@ -1,140 +1,151 @@
 package app.sharelink.android
 
+import android.app.AlertDialog
+import android.net.Uri
 import android.os.Bundle
+import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
+import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.sharelink.android.transfer.LanTransferEngine
+import java.io.File
+import java.util.concurrent.Executors
 
 private val Blue = Color(0xFF1A73E8)
-private val Ink = Color(0xFF172033)
-private val Muted = Color(0xFF778197)
 private val Surface = Color(0xFFF4F7FC)
 
 class MainActivity : ComponentActivity() {
+    private lateinit var engine: LanTransferEngine
+    private val devices = mutableStateListOf<LanTransferEngine.NearbyDevice>()
+    private val history = mutableStateListOf<String>()
+    private var status by mutableStateOf("Ready")
+    private var visible by mutableStateOf(false)
+    private var selectedDevice by mutableStateOf<LanTransferEngine.NearbyDevice?>(null)
+    private var pendingOffer by mutableStateOf<LanTransferEngine.IncomingOffer?>(null)
+
+    private val picker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        val target = selectedDevice
+        if (target == null || uris.isNullOrEmpty()) return@registerForActivityResult
+        Executors.newSingleThreadExecutor().execute {
+            uris.forEach { uri ->
+                try {
+                    val file = copyToCache(uri)
+                    engine.sendFile(target, file) { message ->
+                        runOnUiThread {
+                            status = message
+                            if (message == "Completed") history.add("Sent · ${file.name}")
+                            if (message.startsWith("Failed")) history.add(message)
+                        }
+                    }
+                } catch (e: Exception) { runOnUiThread { status = "Failed: ${e.message}" } }
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { ShareLinkApp() }
-    }
-}
-
-@Composable
-private fun ShareLinkApp() {
-    var tab by remember { mutableStateOf("Home") }
-    var visible by remember { mutableStateOf(false) }
-    val tabs = listOf("Home", "Devices", "Activity", "Settings")
-    Column(Modifier.fillMaxSize().background(Surface)) {
-        Row(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 22.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-            ShareLinkMark(Modifier.size(38.dp))
-            Spacer(Modifier.width(11.dp))
-            Column {
-                Text("ShareLink", color = Ink, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                Text("Local file sharing", color = Muted, fontSize = 11.sp)
-            }
-            Spacer(Modifier.weight(1f))
-            Text("1.0.0", color = Muted, fontSize = 11.sp)
-        }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            tabs.forEach { item ->
-                val selected = tab == item
-                Box(Modifier.weight(1f).background(if (selected) Blue else Color.White, RoundedCornerShape(12.dp)).clickable { tab = item }.padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
-                    Text(item, color = if (selected) Color.White else Muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                }
-            }
-        }
-        Column(Modifier.fillMaxSize().padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            when (tab) {
-                "Home" -> {
-                    Spacer(Modifier.height(12.dp))
-                    Text("Share without limits.", color = Ink, fontSize = 27.sp, fontWeight = FontWeight.Bold)
-                    Text("Send files directly to devices on your Wi-Fi network.", color = Muted, fontSize = 14.sp)
-                    ActionCard("Send files", "Choose any file your device can access", "↑", Blue) { tab = "Devices"; visible = true }
-                    ActionCard("Receive files", "Make this device visible to nearby ShareLink users", "↓", Color(0xFF12A878)) { tab = "Devices"; visible = true }
-                    InfoCard("Private by design", "No account and no cloud upload. Every incoming transfer requires your approval.")
-                }
-                "Devices" -> {
-                    Text("Nearby devices", color = Ink, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                    Text("Only devices with visibility enabled appear here.", color = Muted, fontSize = 13.sp)
-                    Row(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(16.dp)).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Device visibility", color = Ink, fontWeight = FontWeight.SemiBold)
-                            Text(if (visible) "Visibility enabled for this session" else "This device is hidden", color = Muted, fontSize = 12.sp)
+        engine = LanTransferEngine(
+            applicationContext,
+            onDevice = { device -> runOnUiThread {
+                devices.removeAll { it.id == device.id }; devices.add(device)
+            } },
+            onIncomingOffer = { offer -> runOnUiThread {
+                pendingOffer = offer
+                AlertDialog.Builder(this)
+                    .setTitle("Incoming file")
+                    .setMessage("${offer.senderName} wants to send ${offer.fileName} (${offer.size} bytes). Accept?")
+                    .setPositiveButton("Accept") { _, _ -> engine.decideOffer(offer.id, true) }
+                    .setNegativeButton("Reject") { _, _ -> engine.decideOffer(offer.id, false) }
+                    .setOnCancelListener { engine.decideOffer(offer.id, false) }
+                    .show()
+            } },
+            onTransferComplete = { file, name -> runOnUiThread {
+                history.add("Received · $name")
+                status = "Received $name"
+            } },
+            onError = { message -> runOnUiThread { status = message } }
+        )
+        setContent {
+            MaterialTheme {
+                var tab by remember { mutableStateOf("Home") }
+                Column(Modifier.fillMaxSize().background(Surface).padding(18.dp)) {
+                    Text("ShareLink", fontSize = 25.sp, color = Blue)
+                    Text("1.0.0 · Wi-Fi file sharing", color = Color.Gray)
+                    Spacer(Modifier.height(16.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("Home","Devices","Activity").forEach { label ->
+                            Button(onClick = { tab = label }) { Text(label) }
                         }
-                        VisibilityToggle(visible) { visible = it }
                     }
-                    InfoCard("No devices yet", "Nearby devices will appear here when local-network discovery is implemented.")
-                }
-                "Activity" -> {
-                    Text("Transfers", color = Ink, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                    InfoCard("Nothing transferred yet", "Your recent incoming and outgoing transfers will appear here.")
-                }
-                else -> {
-                    Text("Settings", color = Ink, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                    InfoCard("ShareLink 1.0.0", "Open source · MIT License")
-                    InfoCard("Privacy", "Local-network transfers. No account required.")
+                    Spacer(Modifier.height(16.dp))
+                    when (tab) {
+                        "Home" -> {
+                            Text("Send files directly over your local network.")
+                            Spacer(Modifier.height(12.dp))
+                            Button(onClick = { visible = !visible; if (visible) engine.startVisibility() else engine.stopVisibility() }) {
+                                Text(if (visible) "Stop visibility" else "Become visible")
+                            }
+                            Text(if (visible) "Visible to nearby devices" else "Hidden")
+                            Text(status)
+                            Button(onClick = { tab = "Devices" }) { Text("Choose a device") }
+                        }
+                        "Devices" -> {
+                            Text("Nearby devices")
+                            Text(if (visible) "Visibility is on" else "Turn on visibility to discover devices")
+                            LazyColumn {
+                                items(devices) { device ->
+                                    Card(Modifier.fillMaxWidth().padding(vertical = 5.dp).clickable {
+                                        selectedDevice = device
+                                        picker.launch(arrayOf("*/*"))
+                                    }) {
+                                        Column(Modifier.padding(14.dp)) {
+                                            Text(device.name, color = Blue)
+                                            Text("${device.kind} · ${device.address.hostAddress}")
+                                            Text("Tap to choose files")
+                                        }
+                                    }
+                                }
+                            }
+                            if (devices.isEmpty()) Text("No visible devices found yet.")
+                        }
+                        else -> {
+                            Text("Transfer activity")
+                            LazyColumn { items(history) { Text(it, Modifier.padding(vertical = 8.dp)) } }
+                            if (history.isEmpty()) Text("Completed transfers will appear here.")
+                        }
+                    }
                 }
             }
         }
     }
-}
 
-@Composable
-private fun Text(
-    value: String,
-    color: Color = Ink,
-    fontSize: TextUnit = 14.sp,
-    fontWeight: FontWeight? = null,
-    lineHeight: TextUnit = TextUnit.Unspecified
-) {
-    BasicText(value, style = TextStyle(color = color, fontSize = fontSize, fontWeight = fontWeight, lineHeight = lineHeight))
-}
-
-@Composable
-private fun ShareLinkMark(modifier: Modifier = Modifier) {
-    Box(modifier.background(Blue, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
-        Text("S", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
-    }
-}
-
-@Composable
-private fun VisibilityToggle(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    Box(Modifier.size(width = 48.dp, height = 28.dp).background(if (checked) Blue else Color(0xFFDCE2EC), CircleShape).clickable { onCheckedChange(!checked) }.padding(3.dp), contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart) {
-        Box(Modifier.size(22.dp).background(Color.White, CircleShape))
-    }
-}
-
-@Composable
-private fun ActionCard(title: String, subtitle: String, glyph: String, accent: Color, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(18.dp)).clickable(onClick = onClick).padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(48.dp).background(accent.copy(alpha = .12f), RoundedCornerShape(15.dp)), contentAlignment = Alignment.Center) {
-            Text(glyph, color = accent, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+    private fun copyToCache(uri: Uri): File {
+        val name = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { if (it.moveToFirst()) it.getString(0) else null } ?: "shared-file"
+        val safeName = name.substringAfterLast('/').substringAfterLast('\\').take(160)
+        val destination = File(cacheDir, "${System.currentTimeMillis()}-$safeName")
+        contentResolver.openInputStream(uri).use { input ->
+            requireNotNull(input) { "Cannot open selected file" }
+            destination.outputStream().use { output -> input.copyTo(output) }
         }
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-            Text(subtitle, color = Muted, fontSize = 12.sp)
-        }
-        Text("›", color = Muted, fontSize = 27.sp)
+        return destination
     }
-}
 
-@Composable
-private fun InfoCard(title: String, body: String) {
-    Column(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(18.dp)).padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(title, color = Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-        Text(body, color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
+    override fun onDestroy() {
+        if (::engine.isInitialized) engine.stopVisibility()
+        super.onDestroy()
     }
 }
