@@ -12,6 +12,8 @@ struct ShareLinkRootView: View {
     @StateObject private var engine = LanTransferEngine()
     @State private var selected = 0
     @State private var showPicker = false
+    @State private var selectedDevice: LanTransferEngine.NearbyDevice?
+    @State private var transferStatus = "Ready"
     private let blue = Color(red: 0.10, green: 0.45, blue: 0.91)
     private let tabs = ["Home", "Devices", "Activity", "Settings"]
 
@@ -52,9 +54,10 @@ struct ShareLinkRootView: View {
                         Text(engine.visible ? "Only currently visible devices are listed." : "Enable visibility to discover nearby ShareLink devices.")
                             .foregroundStyle(.secondary)
                         ForEach(engine.devices) { device in
-                            info(device.name, "\(device.kind) · \(device.host)", "laptopcomputer.and.iphone")
+                            Button { selectedDevice = device; showPicker = true } label: { info(device.name, "\(device.kind) · \(device.host) · Tap to send", "laptopcomputer.and.iphone") }.buttonStyle(.plain)
                         }
                         if engine.devices.isEmpty { info("No devices found", "Open ShareLink on another device and enable visibility.", "wifi.slash") }
+                        Text(transferStatus).font(.caption).foregroundStyle(.secondary)
                         Button(engine.visible ? "Hide this device" : "Enable visibility") {
                             if engine.visible { engine.stopVisibility() } else { engine.startVisibility() }
                         }.buttonStyle(.borderedProminent).tint(blue)
@@ -82,7 +85,21 @@ struct ShareLinkRootView: View {
                     }
                 }.padding(22).frame(maxWidth: .infinity, alignment: .leading)
             }
-        }.background(Color(red: 0.96, green: 0.97, blue: 0.99))
+        }
+        .fileImporter(isPresented: $showPicker, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
+            guard let device = selectedDevice else { return }
+            switch result {
+            case .success(let urls):
+                for url in urls {
+                    Task {
+                        do { try await engine.sendFile(url, to: device); await MainActor.run { transferStatus = "Sent · \\(url.lastPathComponent)" } }
+                        catch { await MainActor.run { transferStatus = "Failed · \\(error.localizedDescription)" } }
+                    }
+                }
+            case .failure(let error): transferStatus = error.localizedDescription
+            }
+        }
+        .background(Color(red: 0.96, green: 0.97, blue: 0.99))
     }
 
     private func actionCard(_ title: String, _ detail: String, _ symbol: String, action: @escaping () -> Void) -> some View {
