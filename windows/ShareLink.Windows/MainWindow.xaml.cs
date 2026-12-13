@@ -1,5 +1,6 @@
 using Microsoft.Win32;
 using System.IO;
+using System.Diagnostics;
 using System.Collections.ObjectModel;
 using System.Windows;
 using ShareLink.Windows.Transfer;
@@ -119,11 +120,13 @@ public partial class MainWindow : Window
             foreach (string file in _selectedFiles)
             {
                 long fileLength = new FileInfo(file).Length;
+                var transferClock = Stopwatch.StartNew();
                 var progress = new Progress<(long Sent, long Total)>(value =>
                 {
                     long overall = completedBytes + value.Sent;
                     TransferProgress.Value = totalBytes == 0 ? 100 : overall * 100d / totalBytes;
-                    TransferStatus.Text = $"Sending {Path.GetFileName(file)} · {FormatBytes(value.Sent)} / {FormatBytes(value.Total)}";
+                    var bytesPerSecond = value.Sent / Math.Max(transferClock.Elapsed.TotalSeconds, 0.001);
+                    TransferStatus.Text = $"Sending {Path.GetFileName(file)} · {FormatBytes(value.Sent)} / {FormatBytes(value.Total)} · {FormatBytes((long)bytesPerSecond)}/s";
                 });
                 bool sent = await Task.Run(() => _engine?.SendAsync(device, file, progress) ?? Task.FromResult(false));
                 if (!sent)
