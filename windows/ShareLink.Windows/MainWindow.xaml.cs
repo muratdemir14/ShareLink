@@ -17,6 +17,7 @@ public partial class MainWindow : Window
     private string[] _selectedFiles = [];
     private readonly ObservableCollection<string> _history = new();
     private Forms.NotifyIcon? _trayNotification;
+    private int _lastNotifiedProgressBucket = -1;
 
     public MainWindow()
     {
@@ -25,6 +26,13 @@ public partial class MainWindow : Window
         TransferHistory.ItemsSource = _history;
         LoadHistory();
         InitializeNotifications();
+        StateChanged += (_, _) =>
+        {
+            if (WindowState == WindowState.Minimized && _sendCancellation is not null)
+            {
+                if (_trayNotification is not null) _trayNotification.Text = "ShareLink · Transfer continues in background";
+            }
+        };
         Closed += async (_, _) => { await StopSharingAsync(); _trayNotification?.Dispose(); };
     }
 
@@ -143,6 +151,12 @@ public partial class MainWindow : Window
                     TransferProgress.Value = totalBytes == 0 ? 100 : overall * 100d / totalBytes;
                     var bytesPerSecond = value.Sent / Math.Max(transferClock.Elapsed.TotalSeconds, 0.001);
                     TransferStatus.Text = $"Sending {Path.GetFileName(file)} · {FormatBytes(value.Sent)} / {FormatBytes(value.Total)} · {FormatBytes((long)bytesPerSecond)}/s";
+                    int bucket = (int)(TransferProgress.Value / 25) * 25;
+                    if (bucket > _lastNotifiedProgressBucket && bucket > 0 && bucket < 100)
+                    {
+                        _lastNotifiedProgressBucket = bucket;
+                        ShowNotification("Transfer progress", $"{bucket}% · {Path.GetFileName(file)}");
+                    }
                 });
                 bool sent = await Task.Run(() => _engine?.SendAsync(device, file, progress, cancellationToken) ?? Task.FromResult(false));
                 if (!sent)
@@ -153,6 +167,7 @@ public partial class MainWindow : Window
                     return;
                 }
                 completedBytes += fileLength;
+                _lastNotifiedProgressBucket = -1;
                 AddHistory($"Sent · {Path.GetFileName(file)} · {FormatBytes(fileLength)}");
                 ShowNotification("File sent", Path.GetFileName(file));
                 EmptyHistory.Visibility = Visibility.Collapsed;
