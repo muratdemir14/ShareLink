@@ -117,10 +117,9 @@ struct ShareLinkRootView: View {
         sendTransferNotification(entry)
     }
 
+    @MainActor
     private func sendInBackground(_ url: URL, to device: LanTransferEngine.NearbyDevice) async throws {
-        let task = await MainActor.run {
-            UIApplication.shared.beginBackgroundTask(withName: "ShareLink file transfer") {}
-        }
+        let task = UIApplication.shared.beginBackgroundTask(withName: "ShareLink file transfer") {}
         defer {
             if task != .invalid { UIApplication.shared.endBackgroundTask(task) }
         }
@@ -141,6 +140,8 @@ struct ShareLinkRootView: View {
     }
 
     private func sendTransferNotification(_ entry: String) {
+        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ["sharelink-progress"])
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["sharelink-progress"])
         let content = UNMutableNotificationContent()
         content.title = entry.hasPrefix("Received") ? "File received" : "File sent"
         content.body = entry
