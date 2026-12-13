@@ -1,0 +1,59 @@
+name: Build ShareLink iOS
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "ios/**"
+      - "shared/**"
+      - ".github/workflows/ios-build.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "ios/**"
+      - "shared/**"
+      - ".github/workflows/ios-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sharelink-ios-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  ios:
+    name: Build iOS app with Xcode
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: ios/ShareLink.iOS
+        run: xcodegen generate
+
+      - name: Build iOS Simulator app
+        working-directory: ios/ShareLink.iOS
+        run: xcodebuild -project ShareLink.xcodeproj -scheme ShareLink -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath ../../artifacts/ios build CODE_SIGNING_ALLOWED=NO
+
+      - name: Package iOS Simulator app
+        run: |
+          mkdir -p artifacts/packages
+          cd artifacts/ios/Build/Products/Release-iphonesimulator
+          ditto -c -k --sequesterRsrc --keepParent ShareLink.app "$GITHUB_WORKSPACE/artifacts/packages/ShareLink-iOS-1.0.0-Simulator.zip"
+
+      - name: Upload iOS artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ShareLink-iOS-1.0.0-Simulator
+          path: artifacts/packages/ShareLink-iOS-1.0.0-Simulator.zip
+          if-no-files-found: error
+          retention-days: 30
