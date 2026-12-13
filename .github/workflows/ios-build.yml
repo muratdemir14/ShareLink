@@ -24,9 +24,9 @@ concurrency:
 
 jobs:
   ios:
-    name: Build iOS app with Xcode
+    name: Build iOS app packages
     runs-on: macos-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
@@ -40,20 +40,32 @@ jobs:
         working-directory: ios/ShareLink.iOS
         run: xcodegen generate
 
-      - name: Build iOS Simulator app
+      - name: Build iPhone and iPad Simulator app
         working-directory: ios/ShareLink.iOS
-        run: xcodebuild -project ShareLink.xcodeproj -scheme ShareLink -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath ../../artifacts/ios build CODE_SIGNING_ALLOWED=NO
+        run: xcodebuild -project ShareLink.xcodeproj -scheme ShareLink -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$GITHUB_WORKSPACE/artifacts/ios-simulator" build CODE_SIGNING_ALLOWED=NO
 
-      - name: Package iOS Simulator app
+      - name: Package Simulator app
         run: |
           mkdir -p artifacts/packages
-          cd artifacts/ios/Build/Products/Release-iphonesimulator
-          ditto -c -k --sequesterRsrc --keepParent ShareLink.app "$GITHUB_WORKSPACE/artifacts/packages/ShareLink-iOS-1.0.0-Simulator.zip"
+          cd artifacts/ios-simulator/Build/Products/Release-iphonesimulator
+          ditto -c -k --sequesterRsrc --keepParent ShareLink.app "$GITHUB_WORKSPACE/artifacts/packages/ShareLink-iOS-1.0.0-Simulator.app.zip"
 
-      - name: Upload iOS artifact
+      - name: Create unsigned iOS device archive
+        working-directory: ios/ShareLink.iOS
+        run: |
+          xcodebuild -project ShareLink.xcodeproj -scheme ShareLink -configuration Release -destination 'generic/platform=iOS' -archivePath "$GITHUB_WORKSPACE/artifacts/ShareLink-iOS-1.0.0-Unsigned.xcarchive" archive CODE_SIGNING_ALLOWED=NO
+
+      - name: Package unsigned device archive
+        run: |
+          cd artifacts
+          ditto -c -k --sequesterRsrc --keepParent ShareLink-iOS-1.0.0-Unsigned.xcarchive packages/ShareLink-iOS-1.0.0-Unsigned.xcarchive.zip
+
+      - name: Upload iOS packages
         uses: actions/upload-artifact@v4
         with:
-          name: ShareLink-iOS-1.0.0-Simulator
-          path: artifacts/packages/ShareLink-iOS-1.0.0-Simulator.zip
+          name: ShareLink-iOS-1.0.0-Packages
+          path: |
+            artifacts/packages/ShareLink-iOS-1.0.0-Simulator.app.zip
+            artifacts/packages/ShareLink-iOS-1.0.0-Unsigned.xcarchive.zip
           if-no-files-found: error
           retention-days: 30
