@@ -24,7 +24,7 @@ jobs:
         with:
           gradle-version: "8.9"
       - name: Build Android app
-        run: gradle --no-daemon --no-configuration-cache :android:ShareLink.Android:assembleDebug
+        run: gradle --no-daemon --no-configuration-cache -Pandroid.useAndroidX=true :android:ShareLink.Android:assembleDebug
 
   windows:
     name: Windows app build
