@@ -40,7 +40,7 @@ class MainActivity : ComponentActivity() {
     private val devices = mutableStateListOf<LanTransferEngine.NearbyDevice>()
     private val history = mutableStateListOf<String>()
     private var status by mutableStateOf("Ready")
-    private var visible by mutableStateOf(false)
+    private var shareVisibilityEnabled by mutableStateOf(false)
     private var selectedDevice by mutableStateOf<LanTransferEngine.NearbyDevice?>(null)
     private var pendingOffer by mutableStateOf<LanTransferEngine.IncomingOffer?>(null)
 
@@ -107,14 +107,14 @@ class MainActivity : ComponentActivity() {
                         "Home" -> {
                             Text("Send files directly over your local network.")
                             Spacer(Modifier.height(12.dp))
-                            Box(Modifier.background(Blue, RoundedCornerShape(12.dp)).clickable { visible = !visible; if (visible) engine.startVisibility() else engine.stopVisibility() }.padding(14.dp)) { BasicText(if (visible) "Stop visibility" else "Become visible", style = TextStyle(color = Color.White)) }
-                            Text(if (visible) "Visible to nearby devices" else "Hidden")
+                            Box(Modifier.background(Blue, RoundedCornerShape(12.dp)).clickable { shareVisibilityEnabled = !shareVisibilityEnabled; if (shareVisibilityEnabled) engine.startVisibility() else engine.stopVisibility() }.padding(14.dp)) { BasicText(if (shareVisibilityEnabled) "Stop visibility" else "Become shareVisibilityEnabled", style = TextStyle(color = Color.White)) }
+                            Text(if (shareVisibilityEnabled) "Visible to nearby devices" else "Hidden")
                             Text(status)
                             Box(Modifier.background(Color.White, RoundedCornerShape(12.dp)).clickable { tab = "Devices" }.padding(14.dp)) { BasicText("Choose a device", style = TextStyle(color = Blue)) }
                         }
                         "Devices" -> {
                             Text("Nearby devices")
-                            Text(if (visible) "Visibility is on" else "Turn on visibility to discover devices")
+                            Text(if (shareVisibilityEnabled) "Visibility is on" else "Turn on visibility to discover devices")
                             LazyColumn {
                                 items(devices) { device ->
                                     Column(Modifier.fillMaxWidth().padding(vertical = 5.dp).background(Color.White, RoundedCornerShape(14.dp)).clickable {
@@ -127,7 +127,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                             }
-                            if (devices.isEmpty()) Text("No visible devices found yet.")
+                            if (devices.isEmpty()) Text("No shareVisibilityEnabled devices found yet.")
                         }
                         else -> {
                             Text("Transfer activity")
