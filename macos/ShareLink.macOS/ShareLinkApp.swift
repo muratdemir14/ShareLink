@@ -14,6 +14,7 @@ struct ShareLinkMacRootView: View {
 import SwiftUI
 import UniformTypeIdentifiers
 import UserNotifications
+import AppKit
 
 struct ShareLinkRootView: View {
     @StateObject private var engine = LanTransferEngine()
@@ -100,7 +101,7 @@ struct ShareLinkRootView: View {
             case .success(let urls):
                 for url in urls {
                     Task {
-                        do { try await engine.sendFile(url, to: device); await MainActor.run { transferStatus = "Sent · \(url.lastPathComponent)"; recordActivity("Sent · \(url.lastPathComponent)") } }
+                        do { await MainActor.run { sendProgressNotification(for: url.lastPathComponent) }; try await sendInBackground(url, to: device); await MainActor.run { transferStatus = "Sent · \(url.lastPathComponent)"; recordActivity("Sent · \(url.lastPathComponent)") } }
                         catch { await MainActor.run { transferStatus = "Failed · \(error.localizedDescription)" } }
                     }
                 }
@@ -120,6 +121,24 @@ struct ShareLinkRootView: View {
         if activity.count > 100 { activity = Array(activity.prefix(100)) }
         UserDefaults.standard.set(activity, forKey: "sharelink.activity")
         sendTransferNotification(entry)
+    }
+
+    private func sendInBackground(_ url: URL, to device: LanTransferEngine.NearbyDevice) async throws {
+        let activity = ProcessInfo.processInfo.beginActivity(
+            options: [.userInitiated, .idleSystemSleepDisabled],
+            reason: "ShareLink file transfer"
+        )
+        defer { ProcessInfo.processInfo.endActivity(activity) }
+        try await engine.sendFile(url, to: device)
+    }
+
+    private func sendProgressNotification(for fileName: String) {
+        let content = UNMutableNotificationContent()
+        content.title = "ShareLink · Transfer in progress"
+        content.body = "Sending \(fileName)…"
+        content.sound = nil
+        let request = UNNotificationRequest(identifier: "sharelink-progress", content: content, trigger: nil)
+        UNUserNotificationCenter.current().add(request)
     }
 
     private func requestNotificationPermission() {
