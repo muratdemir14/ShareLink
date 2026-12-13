@@ -87,8 +87,7 @@ class MainActivity : ComponentActivity() {
             onError = { message -> runOnUiThread { status = message } }
         )
         setContent {
-            {
-                var tab by remember { mutableStateOf("Home") }
+            var tab by remember { mutableStateOf("Home") }
                 Column(Modifier.fillMaxSize().background(Surface).padding(18.dp)) {
                     BasicText("ShareLink", style = TextStyle(fontSize = 25.sp, color = Blue, fontWeight = FontWeight.Bold))
                     BasicText("1.0.0 · Wi-Fi file sharing", style = TextStyle(color = Color.Gray))
@@ -132,7 +131,6 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
-            }
         }
     }
 
