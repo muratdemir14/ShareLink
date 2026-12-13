@@ -26,7 +26,10 @@
             <TextBlock Text="Choose any file that Windows allows you to access." Foreground="#778197" Margin="0,6,0,18"/>
             <Button Content="Choose files" Width="150" HorizontalAlignment="Left" Click="ChooseFiles_Click"/>
             <ComboBox x:Name="DevicePicker" DisplayMemberPath="Name" Height="34" Margin="0,14,0,0" ToolTip="Choose a nearby device"/>
-            <Button Content="Send selected files" Width="180" HorizontalAlignment="Left" Margin="0,10,0,0" Click="SendFiles_Click"/>
+            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+              <Button Content="Send selected files" Width="180" HorizontalAlignment="Left" Click="SendFiles_Click"/>
+              <Button x:Name="CancelTransferButton" Content="Cancel transfer" Width="130" Margin="10,0,0,0" IsEnabled="False" Click="CancelTransfer_Click"/>
+            </StackPanel>
             <TextBlock x:Name="SelectedFiles" Text="No files selected" Foreground="#778197" Margin="0,14,0,0"/>
             <TextBlock x:Name="TransferStatus" Text="Ready" Foreground="#526078" Margin="0,14,0,6"/>
             <ProgressBar x:Name="TransferProgress" Height="9" Minimum="0" Maximum="100" Value="0" Background="#E8EDF5" Foreground="#1A73E8"/>
