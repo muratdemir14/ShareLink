@@ -8,7 +8,6 @@ import org.json.JSONObject
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.File
-import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import java.net.InetAddress
 import java.net.ServerSocket
@@ -60,8 +59,7 @@ class LanTransferEngine(
             client.soTimeout = 120_000
             val input = BufferedInputStream(client.getInputStream())
             val output = BufferedOutputStream(client.getOutputStream())
-            val reader = InputStreamReader(input, Charsets.UTF_8)
-            val headerLine = readLine(reader) ?: return
+            val headerLine = readLine(input) ?: return
             val json = JSONObject(headerLine)
             require(json.optString("protocol") == "sharelink/1")
             val name = safeName(json.getString("fileName"))
@@ -129,7 +127,6 @@ class LanTransferEngine(
         Socket(host, targetPort).use { socket ->
             socket.soTimeout = 120_000
             val output = BufferedOutputStream(socket.getOutputStream())
-            val reader = InputStreamReader(BufferedInputStream(socket.getInputStream()), Charsets.UTF_8)
             val header = JSONObject()
                 .put("protocol", "sharelink/1")
                 .put("transferId", UUID.randomUUID().toString())
@@ -139,7 +136,8 @@ class LanTransferEngine(
                 .put("sha256", hash)
             output.write((header.toString() + "\n").toByteArray())
             output.flush()
-            val decision = JSONObject(readLine(reader) ?: return@withContext false)
+            val input = BufferedInputStream(socket.getInputStream())
+            val decision = JSONObject(readLine(input) ?: return@withContext false)
             if (decision.optString("decision") != "accept") return@withContext false
             var sent = 0L
             open().use { source ->
@@ -153,15 +151,15 @@ class LanTransferEngine(
                 }
                 output.flush()
             }
-            val result = JSONObject(readLine(reader) ?: return@withContext false)
+            val result = JSONObject(readLine(input) ?: return@withContext false)
             result.optString("state") == "completed" && sent == size
         }
     }
 
-    private fun readLine(reader: InputStreamReader): String? {
+    private fun readLine(input: java.io.InputStream): String? {
         val result = StringBuilder()
         while (result.length < 16_384) {
-            val c = reader.read()
+            val c = input.read()
             if (c < 0) return if (result.isEmpty()) null else result.toString()
             if (c == '\n'.code) return result.toString().trimEnd('\r')
             result.append(c.toChar())
