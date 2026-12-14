@@ -31,7 +31,7 @@ jobs:
         with:
           gradle-version: '8.9'
       - name: Build debug APK
-        run: gradle --no-daemon --no-configuration-cache -Dandroid.useAndroidX=true -Pandroid.useAndroidX=true :android:ShareLink.Android:assembleDebug
+        run: gradle --no-daemon --no-configuration-cache -Dandroid.useAndroidX=true -Dorg.gradle.project.android.useAndroidX=true -Pandroid.useAndroidX=true :android:ShareLink.Android:assembleDebug
       - name: Boot emulator, click through app, capture screen and video
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -198,8 +198,10 @@ jobs:
           brew tap facebook/fb
           brew trust --formula facebook/fb/idb-companion
           brew install idb-companion
-          python3 -m pip install --user fb-idb
-          echo "$(python3 -m site --user-base)/bin" >> "$GITHUB_PATH"
+          python3 -m venv "$GITHUB_WORKSPACE/.venv-idb"
+          "$GITHUB_WORKSPACE/.venv-idb/bin/python" -m pip install --upgrade pip
+          "$GITHUB_WORKSPACE/.venv-idb/bin/python" -m pip install fb-idb
+          echo "$GITHUB_WORKSPACE/.venv-idb/bin" >> "$GITHUB_PATH"
       - name: Build iOS Simulator app
         working-directory: ios/ShareLink.iOS
         run: |
