@@ -39,11 +39,19 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-linux-hw-accel: false
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -accel on
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: |
+            set -euo pipefail
             mkdir -p artifacts/android
             adb wait-for-device
-            adb shell getprop sys.boot_completed | grep -q 1
+            for attempt in $(seq 1 60); do
+              BOOTED="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+              if [ "$BOOTED" = "1" ]; then
+                break
+              fi
+              sleep 2
+            done
+            test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1"
             APK="$(find android/ShareLink.Android/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -print -quit)"
             if [ -z "$APK" ]; then
               echo "Debug APK was not produced"
@@ -69,6 +77,7 @@ jobs:
             adb pull /sdcard/sharelink-activity.png artifacts/android/04-activity.png
             adb shell screenrecord --time-limit 20 /sdcard/sharelink-ui-test.mp4 &
             RECORD_PID=$!
+            sleep 2
             adb shell input tap 170 130
             sleep 2
             adb shell input tap 170 350
@@ -201,9 +210,12 @@ jobs:
           brew trust --formula facebook/fb/idb-companion
           brew install idb-companion
           python3 -m venv "$RUNNER_TEMP/sharelink-idb-venv"
-          "$RUNNER_TEMP/sharelink-idb-venv/bin/python" -m pip install --upgrade pip
-          "$RUNNER_TEMP/sharelink-idb-venv/bin/python" -m pip install fb-idb
-          echo "$RUNNER_TEMP/sharelink-idb-venv/bin" >> "$GITHUB_PATH"
+          IDB_VENV="$RUNNER_TEMP/sharelink-idb-venv"
+          "$IDB_VENV/bin/python" -m pip install --upgrade pip
+          "$IDB_VENV/bin/python" -m pip install fb-idb
+          export PATH="$IDB_VENV/bin:$PATH"
+          echo "$IDB_VENV/bin" >> "$GITHUB_PATH"
+          command -v idb
           idb --version
       - name: Build iOS Simulator app
         working-directory: ios/ShareLink.iOS
