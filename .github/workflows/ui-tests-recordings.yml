@@ -39,9 +39,11 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-linux-hw-accel: false
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -accel on
           script: |
             mkdir -p artifacts/android
+            adb wait-for-device
+            adb shell getprop sys.boot_completed | grep -q 1
             APK="$(find android/ShareLink.Android/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -print -quit)"
             if [ -z "$APK" ]; then
               echo "Debug APK was not produced"
@@ -198,10 +200,11 @@ jobs:
           brew tap facebook/fb
           brew trust --formula facebook/fb/idb-companion
           brew install idb-companion
-          python3 -m venv "$GITHUB_WORKSPACE/.venv-idb"
-          "$GITHUB_WORKSPACE/.venv-idb/bin/python" -m pip install --upgrade pip
-          "$GITHUB_WORKSPACE/.venv-idb/bin/python" -m pip install fb-idb
-          echo "$GITHUB_WORKSPACE/.venv-idb/bin" >> "$GITHUB_PATH"
+          python3 -m venv "$RUNNER_TEMP/sharelink-idb-venv"
+          "$RUNNER_TEMP/sharelink-idb-venv/bin/python" -m pip install --upgrade pip
+          "$RUNNER_TEMP/sharelink-idb-venv/bin/python" -m pip install fb-idb
+          echo "$RUNNER_TEMP/sharelink-idb-venv/bin" >> "$GITHUB_PATH"
+          idb --version
       - name: Build iOS Simulator app
         working-directory: ios/ShareLink.iOS
         run: |
