@@ -196,6 +196,7 @@ jobs:
         run: |
           brew install xcodegen
           brew tap facebook/fb
+          brew trust --formula facebook/fb/idb-companion
           brew install idb-companion
           python3 -m pip install --user fb-idb
           echo "$(python3 -m site --user-base)/bin" >> "$GITHUB_PATH"
